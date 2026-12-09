@@ -1,0 +1,339 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { CheckCircle2, Lock, MapPin } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
+import { useAppData } from '../../context/AppDataContext';
+import { DEFAULT_MAP_CENTER, ITEM_CATEGORIES, ITEM_CONDITIONS } from '../../utils/constants';
+import { validateItemReport } from '../../utils/validators';
+import { ImageUploader } from '../../components/items/ImageUploader';
+import { LocationMap } from '../../components/items/LocationMap';
+
+const CATEGORY_DEFAULT_IMAGES = {
+  Electronics: '/images/items/laptop.svg',
+  'Bags & Luggage': '/images/items/backpack.svg',
+  'Wallets & IDs': '/images/items/wallet.svg',
+  'Keys & Access Cards': '/images/items/keys.svg',
+  'Jewelry & Watches': '/images/items/watch.svg',
+  Documents: '/images/items/passport.svg',
+};
+
+export function ReportForm({ type = 'lost' }) {
+  const isLost = type === 'lost';
+  const { user } = useAuth();
+  const { addReport } = useAppData();
+
+  const [values, setValues] = useState({
+    name: '',
+    category: '',
+    description: '',
+    color: '',
+    brand: '',
+    dateTime: '',
+    location: '',
+    distinguishingFeatures: '',
+    condition: 'Good',
+    privateDetails: '',
+    coordinates: DEFAULT_MAP_CENTER,
+  });
+  const [uploadedImage, setUploadedImage] = useState(null);
+  const [errors, setErrors] = useState({});
+  const [createdReport, setCreatedReport] = useState(null);
+
+  const handleChange = (field, val) => {
+    setValues((prev) => ({ ...prev, [field]: val }));
+    if (errors[field]) {
+      setErrors((prev) => ({ ...prev, [field]: '' }));
+    }
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    const validationErrors = validateItemReport(values, type);
+    if (Object.keys(validationErrors).length > 0) {
+      setErrors(validationErrors);
+      return;
+    }
+
+    const fallbackImg = CATEGORY_DEFAULT_IMAGES[values.category] || '/images/items/camera.svg';
+
+    const report = addReport(
+      {
+        type,
+        name: values.name.trim(),
+        category: values.category,
+        description: values.description.trim(),
+        color: values.color.trim(),
+        brand: values.brand.trim() || undefined,
+        dateTime: new Date(values.dateTime).toISOString(),
+        location: values.location.trim(),
+        coordinates: values.coordinates,
+        imageUrl: uploadedImage?.previewUrl || fallbackImg,
+        ...(isLost
+          ? { distinguishingFeatures: values.distinguishingFeatures.trim() }
+          : {
+              condition: values.condition,
+              privateDetails: values.privateDetails.trim(),
+            }),
+      },
+      user
+    );
+
+    setCreatedReport(report);
+    setErrors({});
+  };
+
+  if (createdReport) {
+    return (
+      <div role="status" className="rounded-2xl border border-[#A7E8CE] bg-white p-8 text-center shadow-xs">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#DDF7EC] text-[#0E9F6E]">
+          <CheckCircle2 className="h-7 w-7" aria-hidden="true" />
+        </div>
+        <h2 className="mt-4 text-xl font-extrabold text-[#14243A]">
+          {isLost ? 'Lost Item Report Submitted' : 'Found Item Report Submitted'}
+        </h2>
+        <p className="mx-auto mt-2 max-w-md text-sm text-[#64748B]">
+          &ldquo;{createdReport.name}&rdquo; is now listed in your reports and public search.
+          {!isLost && ' Your private distinguishing details remain confidential and hidden from public view.'}
+        </p>
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          <Link
+            to={`/items/${createdReport.id}`}
+            className="rounded-xl bg-[#0E9F6E] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#0B875D]"
+          >
+            View Public Listing
+          </Link>
+          <Link
+            to="/dashboard/my-reports"
+            className="rounded-xl border border-[#E5EAF0] bg-[#F7F9FC] px-5 py-2.5 text-sm font-semibold text-[#14243A]"
+          >
+            Go to My Reports
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={handleSubmit} noValidate className="space-y-6 rounded-2xl border border-[#E5EAF0] bg-white p-6 shadow-xs sm:p-8">
+      {!isLost && (
+        <div className="flex items-start gap-3 rounded-xl border border-[#A7E8CE] bg-[#DDF7EC]/40 p-4 text-xs text-[#0B6E4F]">
+          <Lock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>
+            <strong>Privacy Guarantee:</strong> Private distinguishing details you enter below are strictly excluded from public listings and used solely to verify rightful ownership.
+          </span>
+        </div>
+      )}
+
+      <div className="grid gap-5 sm:grid-cols-2">
+        <div>
+          <label htmlFor="report-name" className="mb-1.5 block text-sm font-semibold text-[#14243A]">
+            Item Name <span className="text-rose-600" aria-hidden="true">*</span>
+          </label>
+          <input
+            id="report-name"
+            type="text"
+            required
+            value={values.name}
+            onChange={(e) => handleChange('name', e.target.value)}
+            aria-invalid={Boolean(errors.name)}
+            placeholder={isLost ? 'e.g., Navy Canvas Commuter Backpack' : 'e.g., Black Wireless Headphones'}
+            className="min-h-11 w-full rounded-xl border border-[#E5EAF0] px-3.5 text-sm text-[#172B45] focus:border-[#0E9F6E] focus:outline-none"
+          />
+          {errors.name && <p role="alert" className="mt-1 text-xs font-medium text-rose-600">{errors.name}</p>}
+        </div>
+
+        <div>
+          <label htmlFor="report-category" className="mb-1.5 block text-sm font-semibold text-[#14243A]">
+            Category <span className="text-rose-600" aria-hidden="true">*</span>
+          </label>
+          <select
+            id="report-category"
+            required
+            value={values.category}
+            onChange={(e) => handleChange('category', e.target.value)}
+            aria-invalid={Boolean(errors.category)}
+            className="min-h-11 w-full rounded-xl border border-[#E5EAF0] bg-white px-3.5 text-sm text-[#172B45] focus:border-[#0E9F6E] focus:outline-none"
+          >
+            <option value="">Select category...</option>
+            {ITEM_CATEGORIES.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat}
+              </option>
+            ))}
+          </select>
+          {errors.category && <p role="alert" className="mt-1 text-xs font-medium text-rose-600">{errors.category}</p>}
+        </div>
+
+        <div>
+          <label htmlFor="report-color" className="mb-1.5 block text-sm font-semibold text-[#14243A]">
+            Primary Colour <span className="text-rose-600" aria-hidden="true">*</span>
+          </label>
+          <input
+            id="report-color"
+            type="text"
+            required
+            value={values.color}
+            onChange={(e) => handleChange('color', e.target.value)}
+            aria-invalid={Boolean(errors.color)}
+            placeholder="e.g., Navy Blue, Matte Black, Silver"
+            className="min-h-11 w-full rounded-xl border border-[#E5EAF0] px-3.5 text-sm text-[#172B45] focus:border-[#0E9F6E] focus:outline-none"
+          />
+          {errors.color && <p role="alert" className="mt-1 text-xs font-medium text-rose-600">{errors.color}</p>}
+        </div>
+
+        <div>
+          <label htmlFor="report-brand" className="mb-1.5 block text-sm font-semibold text-[#14243A]">
+            Brand <span className="text-xs font-normal text-[#64748B]">(Optional)</span>
+          </label>
+          <input
+            id="report-brand"
+            type="text"
+            value={values.brand}
+            onChange={(e) => handleChange('brand', e.target.value)}
+            placeholder="e.g., Apple, Sony, Bellroy"
+            className="min-h-11 w-full rounded-xl border border-[#E5EAF0] px-3.5 text-sm text-[#172B45] focus:border-[#0E9F6E] focus:outline-none"
+          />
+        </div>
+
+        <div>
+          <label htmlFor="report-datetime" className="mb-1.5 block text-sm font-semibold text-[#14243A]">
+            {isLost ? 'Lost Date & Time' : 'Found Date & Time'} <span className="text-rose-600" aria-hidden="true">*</span>
+          </label>
+          <input
+            id="report-datetime"
+            type="datetime-local"
+            required
+            value={values.dateTime}
+            onChange={(e) => handleChange('dateTime', e.target.value)}
+            aria-invalid={Boolean(errors.dateTime)}
+            className="min-h-11 w-full rounded-xl border border-[#E5EAF0] px-3.5 text-sm text-[#172B45] focus:border-[#0E9F6E] focus:outline-none"
+          />
+          {errors.dateTime && <p role="alert" className="mt-1 text-xs font-medium text-rose-600">{errors.dateTime}</p>}
+        </div>
+
+        <div>
+          <label htmlFor="report-location" className="mb-1.5 block text-sm font-semibold text-[#14243A]">
+            {isLost ? 'Lost Location' : 'Found Location'} <span className="text-rose-600" aria-hidden="true">*</span>
+          </label>
+          <div className="relative">
+            <MapPin className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#64748B]" aria-hidden="true" />
+            <input
+              id="report-location"
+              type="text"
+              required
+              value={values.location}
+              onChange={(e) => handleChange('location', e.target.value)}
+              aria-invalid={Boolean(errors.location)}
+              placeholder="General landmark, transit hub, or neighborhood"
+              className="min-h-11 w-full rounded-xl border border-[#E5EAF0] pr-3.5 pl-10 text-sm text-[#172B45] focus:border-[#0E9F6E] focus:outline-none"
+            />
+          </div>
+          {errors.location && <p role="alert" className="mt-1 text-xs font-medium text-rose-600">{errors.location}</p>}
+        </div>
+      </div>
+
+      <div>
+        <label htmlFor="report-description" className="mb-1.5 block text-sm font-semibold text-[#14243A]">
+          Detailed Description <span className="text-rose-600" aria-hidden="true">*</span>
+        </label>
+        <textarea
+          id="report-description"
+          rows={3}
+          required
+          value={values.description}
+          onChange={(e) => handleChange('description', e.target.value)}
+          aria-invalid={Boolean(errors.description)}
+          placeholder="Describe size, material, case/sleeve, and surrounding context..."
+          className="w-full rounded-xl border border-[#E5EAF0] px-3.5 py-2.5 text-sm text-[#172B45] focus:border-[#0E9F6E] focus:outline-none"
+        />
+        {errors.description && <p role="alert" className="mt-1 text-xs font-medium text-rose-600">{errors.description}</p>}
+      </div>
+
+      {isLost ? (
+        <div>
+          <label htmlFor="report-features" className="mb-1.5 block text-sm font-semibold text-[#14243A]">
+            Distinguishing Features <span className="text-rose-600" aria-hidden="true">*</span>
+          </label>
+          <textarea
+            id="report-features"
+            rows={2}
+            required
+            value={values.distinguishingFeatures}
+            onChange={(e) => handleChange('distinguishingFeatures', e.target.value)}
+            aria-invalid={Boolean(errors.distinguishingFeatures)}
+            placeholder="Scratches, stickers, engravings, or unique attachments..."
+            className="w-full rounded-xl border border-[#E5EAF0] px-3.5 py-2.5 text-sm text-[#172B45] focus:border-[#0E9F6E] focus:outline-none"
+          />
+          {errors.distinguishingFeatures && (
+            <p role="alert" className="mt-1 text-xs font-medium text-rose-600">
+              {errors.distinguishingFeatures}
+            </p>
+          )}
+        </div>
+      ) : (
+        <div className="grid gap-5 sm:grid-cols-2">
+          <div>
+            <label htmlFor="report-condition" className="mb-1.5 block text-sm font-semibold text-[#14243A]">
+              Item Condition <span className="text-rose-600" aria-hidden="true">*</span>
+            </label>
+            <select
+              id="report-condition"
+              required
+              value={values.condition}
+              onChange={(e) => handleChange('condition', e.target.value)}
+              className="min-h-11 w-full rounded-xl border border-[#E5EAF0] bg-white px-3.5 text-sm text-[#172B45] focus:border-[#0E9F6E] focus:outline-none"
+            >
+              {ITEM_CONDITIONS.map((cond) => (
+                <option key={cond} value={cond}>
+                  {cond}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="report-private" className="mb-1.5 block text-sm font-semibold text-[#14243A]">
+              Private Distinguishing Details <span className="text-rose-600" aria-hidden="true">*</span>
+            </label>
+            <textarea
+              id="report-private"
+              rows={2}
+              required
+              value={values.privateDetails}
+              onChange={(e) => handleChange('privateDetails', e.target.value)}
+              aria-invalid={Boolean(errors.privateDetails)}
+              placeholder="Contents inside bag, last 4 digits of serial, hidden initials (never shown publicly)"
+              className="w-full rounded-xl border border-[#E5EAF0] px-3.5 py-2.5 text-sm text-[#172B45] focus:border-[#0E9F6E] focus:outline-none"
+            />
+            {errors.privateDetails && (
+              <p role="alert" className="mt-1 text-xs font-medium text-rose-600">
+                {errors.privateDetails}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
+      <div>
+        <p className="mb-2 text-sm font-semibold text-[#14243A]">Approximate Map Pin (OpenStreetMap)</p>
+        <LocationMap
+          coordinates={values.coordinates}
+          interactive
+          onSelectCoordinates={(coords) => handleChange('coordinates', coords)}
+          heightClass="h-56"
+        />
+      </div>
+
+      <ImageUploader value={uploadedImage} onChange={setUploadedImage} />
+
+      <div className="flex justify-end border-t border-[#E5EAF0] pt-5">
+        <button
+          type="submit"
+          className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[#0E9F6E] px-6 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#0B875D]"
+        >
+          {isLost ? 'Submit Lost Item Report' : 'Submit Found Item Report'}
+        </button>
+      </div>
+    </form>
+  );
+}

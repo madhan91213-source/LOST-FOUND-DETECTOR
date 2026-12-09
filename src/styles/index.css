@@ -1,0 +1,67 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+@theme {
+  --color-navy: #14243A;
+  --color-deep-navy: #0B1728;
+  --color-emerald: #0E9F6E;
+  --color-emerald-hover: #0B875D;
+  --color-light-green: #DDF7EC;
+  --color-surface: #F7F9FC;
+  --color-primary-text: #172B45;
+  --color-secondary-text: #64748B;
+  --color-border-subtle: #E5EAF0;
+
+  --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: var(--color-primary-text);
+    background-color: var(--color-surface);
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-display);
+    color: var(--color-navy);
+    letter-spacing: -0.015em;
+  }
+
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid #0E9F6E;
+    outline-offset: 2px;
+  }
+}
+
+/* Native <dialog> scroll containment from modern-web-guidance */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background: rgba(11, 23, 40, 0.55);
+  backdrop-filter: blur(2px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* Ensure Leaflet map tiles and controls sit cleanly beneath modals */
+.leaflet-container {
+  font-family: var(--font-sans);
+  z-index: 1;
+}

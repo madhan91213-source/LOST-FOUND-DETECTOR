@@ -1,0 +1,77 @@
+import { createContext, useContext, useMemo, useState } from 'react';
+import { authService } from '../services/authService';
+import { USER_ROLES } from '../utils/constants';
+
+const AuthContext = createContext(null);
+
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(() => authService.getStoredSession());
+  const [authLoading, setAuthLoading] = useState(false);
+
+  const login = async (credentials) => {
+    setAuthLoading(true);
+    try {
+      const authenticatedUser = await authService.login(credentials);
+      setUser(authenticatedUser);
+      authService.persistSession(authenticatedUser);
+      return authenticatedUser;
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const register = async (details) => {
+    setAuthLoading(true);
+    try {
+      const createdUser = await authService.register(details);
+      setUser(createdUser);
+      authService.persistSession(createdUser);
+      return createdUser;
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const logout = () => {
+    setUser(null);
+    authService.persistSession(null);
+  };
+
+  const updateProfile = (updates) => {
+    setUser((prev) => {
+      if (!prev) return prev;
+      // Prevent client-side privilege escalation via profile updates
+      const { role: _ignoredRole, ...safeUpdates } = updates;
+      const updated = { ...prev, ...safeUpdates };
+      authService.persistSession(updated);
+      return updated;
+    });
+  };
+
+  const role = user?.role || USER_ROLES.GUEST;
+
+  const value = useMemo(
+    () => ({
+      user,
+      role,
+      isAuthenticated: Boolean(user),
+      isAdmin: role === USER_ROLES.ADMIN,
+      authLoading,
+      login,
+      register,
+      logout,
+      updateProfile,
+    }),
+    [user, role, authLoading]
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext);
+  if (!ctx) {
+    throw new Error('useAuth must be used inside an AuthProvider.');
+  }
+  return ctx;
+}

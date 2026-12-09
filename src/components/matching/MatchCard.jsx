@@ -1,0 +1,133 @@
+import { Link } from 'react-router-dom';
+import { Sparkles, ArrowRight, ShieldCheck } from 'lucide-react';
+import { StatusBadge } from '../common/StatusBadge';
+import { formatDate } from '../../utils/formatters';
+
+function ScoreBar({ label, score }) {
+  return (
+    <div>
+      <div className="mb-1 flex items-center justify-between text-xs">
+        <span className="font-medium text-[#64748B]">{label}</span>
+        <span className="font-semibold text-[#14243A]">{score}%</span>
+      </div>
+      <div className="h-2 w-full overflow-hidden rounded-full bg-[#F7F9FC]">
+        <div
+          className={`h-full rounded-full transition-all duration-500 ${
+            score >= 80 ? 'bg-[#0E9F6E]' : score >= 55 ? 'bg-amber-500' : 'bg-slate-400'
+          }`}
+          style={{ width: `${score}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+export function MatchCard({ match, verificationId, onDismiss, showAdminActions = false, onApproveMatch }) {
+  const { lostItem, foundItem } = match;
+
+  return (
+    <article className="rounded-2xl border border-[#E5EAF0] bg-white p-5 shadow-xs transition-shadow hover:shadow-md">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5EAF0] pb-4">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#14243A] px-3 py-1 text-xs font-bold text-white">
+            <Sparkles className="h-3.5 w-3.5 text-[#0E9F6E]" aria-hidden="true" />
+            {match.overallConfidence}% Match Confidence
+          </span>
+          <span className="rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-800">
+            Demonstration Data
+          </span>
+          <StatusBadge status={match.verificationStatus} />
+        </div>
+        <span className="text-xs text-[#64748B]">Analyzed {formatDate(match.createdAt)}</span>
+      </div>
+
+      <div className="mt-4 grid gap-4 md:grid-cols-2">
+        <div className="flex gap-3.5 rounded-xl border border-[#E5EAF0] bg-[#F7F9FC] p-3.5">
+          <img
+            src={lostItem.imageUrl}
+            alt={lostItem.name}
+            className="h-20 w-20 shrink-0 rounded-lg border border-[#E5EAF0] bg-white object-cover"
+          />
+          <div className="min-w-0">
+            <StatusBadge status="lost" />
+            <h3 className="mt-1.5 truncate text-sm font-bold text-[#14243A]">{lostItem.name}</h3>
+            <p className="mt-0.5 truncate text-xs text-[#64748B]">{lostItem.location}</p>
+            <Link to={`/items/${lostItem.id}`} className="mt-1.5 inline-block text-xs font-semibold text-[#0E9F6E] hover:underline">
+              View Lost Report
+            </Link>
+          </div>
+        </div>
+
+        <div className="flex gap-3.5 rounded-xl border border-[#E5EAF0] bg-[#F7F9FC] p-3.5">
+          <img
+            src={foundItem.imageUrl}
+            alt={foundItem.name}
+            className="h-20 w-20 shrink-0 rounded-lg border border-[#E5EAF0] bg-white object-cover"
+          />
+          <div className="min-w-0">
+            <StatusBadge status="found" />
+            <h3 className="mt-1.5 truncate text-sm font-bold text-[#14243A]">{foundItem.name}</h3>
+            <p className="mt-0.5 truncate text-xs text-[#64748B]">{foundItem.location}</p>
+            <Link to={`/items/${foundItem.id}`} className="mt-1.5 inline-block text-xs font-semibold text-[#0E9F6E] hover:underline">
+              View Found Report
+            </Link>
+          </div>
+        </div>
+      </div>
+
+      <p className="mt-4 rounded-xl bg-[#F7F9FC] px-4 py-3 text-xs leading-relaxed text-[#172B45]">
+        <strong className="text-[#14243A]">Investigation Summary:</strong> {match.aiSummary}
+      </p>
+
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <ScoreBar label="Image Similarity" score={match.imageSimilarity} />
+        <ScoreBar label="Description Similarity" score={match.descriptionSimilarity} />
+        <ScoreBar label="Location Compatibility" score={match.locationCompatibility} />
+        <ScoreBar label="Time Compatibility" score={match.timeCompatibility} />
+      </div>
+
+      <div className="mt-5 flex flex-wrap items-center justify-end gap-2.5 border-t border-[#E5EAF0] pt-4">
+        {showAdminActions ? (
+          <>
+            <button
+              type="button"
+              onClick={() => onDismiss?.(match.id)}
+              className="rounded-xl border border-[#E5EAF0] bg-white px-3.5 py-2 text-xs font-semibold text-[#64748B] hover:bg-slate-50 hover:text-[#14243A]"
+            >
+              Dismiss Match
+            </button>
+            <button
+              type="button"
+              onClick={() => onApproveMatch?.(match.id)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0E9F6E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0B875D]"
+            >
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              Flag for Verification
+            </button>
+          </>
+        ) : (
+          <>
+            {onDismiss && match.verificationStatus !== 'dismissed' && (
+              <button
+                type="button"
+                onClick={() => onDismiss(match.id)}
+                className="rounded-xl border border-[#E5EAF0] bg-white px-3.5 py-2 text-xs font-semibold text-[#64748B] hover:bg-slate-50 hover:text-[#14243A]"
+              >
+                Not My Item
+              </button>
+            )}
+            {verificationId && match.verificationStatus !== 'dismissed' && (
+              <Link
+                to={`/dashboard/verification/${verificationId}`}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0E9F6E] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0B875D]"
+              >
+                Proceed to Ownership Verification
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            )}
+          </>
+        )}
+      </div>
+    </article>
+  );
+}
