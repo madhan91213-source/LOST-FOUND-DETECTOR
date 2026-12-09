@@ -58,15 +58,21 @@ export function AdminAnalyticsPage() {
           <h2 className="text-base font-bold text-[#14243A]">Active Reports by Category</h2>
           <p className="mt-1 text-xs text-[#64748B]">Calculated dynamically from current in-app catalog records.</p>
           <div className="mt-5 h-72 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={categoryCounts} layout="vertical" margin={{ left: 24 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E5EAF0" />
-                <XAxis type="number" stroke="#64748B" fontSize={12} allowDecimals={false} />
-                <YAxis type="category" dataKey="category" stroke="#64748B" fontSize={11} width={120} />
-                <Tooltip />
-                <Bar dataKey="count" name="Reports" fill="#0E9F6E" radius={[0, 4, 4, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+            {categoryCounts.length === 0 ? (
+              <div className="flex h-full items-center justify-center rounded-xl border border-dashed border-[#E5EAF0] bg-[#F7F9FC] text-xs text-[#64748B]">
+                No reports recorded yet. Category distribution will appear once items are filed.
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={categoryCounts} layout="vertical" margin={{ left: 24 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E5EAF0" />
+                  <XAxis type="number" stroke="#64748B" fontSize={12} allowDecimals={false} />
+                  <YAxis type="category" dataKey="category" stroke="#64748B" fontSize={11} width={120} />
+                  <Tooltip />
+                  <Bar dataKey="count" name="Reports" fill="#0E9F6E" radius={[0, 4, 4, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            )}
           </div>
         </section>
       </div>

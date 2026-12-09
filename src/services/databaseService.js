@@ -27,6 +27,55 @@ function mapDbItem(row) {
   };
 }
 
+function mapDbMatch(row) {
+  return {
+    id: row.id,
+    lostItemId: row.lost_item_id,
+    foundItemId: row.found_item_id,
+    overallConfidence: row.overall_confidence,
+    imageSimilarity: row.image_similarity,
+    descriptionSimilarity: row.description_similarity,
+    locationCompatibility: row.location_compatibility,
+    timeCompatibility: row.time_compatibility,
+    verificationStatus: row.verification_status,
+    aiSummary: row.ai_summary,
+    agentTrace: row.agent_trace || [],
+    isLiveAgentMatch: row.is_live_agent_match ?? true,
+    createdAt: row.created_at,
+  };
+}
+
+function mapDbVerification(row) {
+  return {
+    id: row.id,
+    matchId: row.match_id,
+    lostItemId: row.lost_item_id,
+    foundItemId: row.found_item_id,
+    claimantId: row.claimant_id,
+    claimantName: row.claimant_name,
+    status: row.status,
+    adminReviewState: row.admin_review_state,
+    questions: row.questions || [],
+    submittedAt: row.submitted_at,
+    createdAt: row.created_at,
+  };
+}
+
+function mapDbRecovery(row) {
+  return {
+    id: row.id,
+    itemId: row.item_id,
+    itemName: row.item_name,
+    claimantName: row.claimant_name,
+    finderName: row.finder_name,
+    currentStage: row.current_stage,
+    handoverLocation: row.handover_location,
+    scheduledAt: row.scheduled_at,
+    stageDates: row.stage_dates || {},
+    updatedAt: row.updated_at,
+  };
+}
+
 export const databaseService = {
   isConnected: isSupabaseConfigured,
 
@@ -59,6 +108,157 @@ export const databaseService = {
       .order('created_at', { ascending: false });
     if (error) return [];
     return (data || []).map(mapDbItem);
+  },
+
+  async fetchAdminProfiles() {
+    if (!isSupabaseConfigured || !supabase) return [];
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (error) return [];
+    return (data || []).map((p) => ({
+      id: p.id,
+      fullName: p.full_name,
+      email: p.email,
+      role: p.role,
+      city: p.city || 'Community Member',
+      status: p.status,
+      joinedAt: p.created_at,
+    }));
+  },
+
+  async updateUserProfile(userId, { fullName, city }) {
+    if (!isSupabaseConfigured || !supabase || !userId) return;
+    await supabase
+      .from('profiles')
+      .update({ full_name: fullName, city })
+      .eq('id', userId);
+  },
+
+  async updateProfileStatus(userId, status) {
+    if (!isSupabaseConfigured || !supabase || !userId) return;
+    await supabase.from('profiles').update({ status }).eq('id', userId);
+  },
+
+  async fetchMatches() {
+    if (!isSupabaseConfigured || !supabase) return [];
+    const { data, error } = await supabase
+      .from('matches')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (error) return [];
+    return (data || []).map(mapDbMatch);
+  },
+
+  async createMatch(match) {
+    if (!isSupabaseConfigured || !supabase) return null;
+    const { data, error } = await supabase
+      .from('matches')
+      .insert({
+        lost_item_id: match.lostItemId,
+        found_item_id: match.foundItemId,
+        overall_confidence: match.overallConfidence,
+        image_similarity: match.imageSimilarity,
+        description_similarity: match.descriptionSimilarity,
+        location_compatibility: match.locationCompatibility,
+        time_compatibility: match.timeCompatibility,
+        verification_status: match.verificationStatus,
+        ai_summary: match.aiSummary,
+        agent_trace: match.agentTrace || [],
+        is_live_agent_match: true,
+      })
+      .select('*')
+      .single();
+    if (error) return null;
+    return mapDbMatch(data);
+  },
+
+  async updateMatchStatus(matchId, verificationStatus) {
+    if (!isSupabaseConfigured || !supabase) return;
+    await supabase.from('matches').update({ verification_status: verificationStatus }).eq('id', matchId);
+  },
+
+  async fetchVerifications() {
+    if (!isSupabaseConfigured || !supabase) return [];
+    const { data, error } = await supabase
+      .from('verifications')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (error) return [];
+    return (data || []).map(mapDbVerification);
+  },
+
+  async createVerification(verification) {
+    if (!isSupabaseConfigured || !supabase) return null;
+    const { data, error } = await supabase
+      .from('verifications')
+      .insert({
+        match_id: verification.matchId,
+        lost_item_id: verification.lostItemId,
+        found_item_id: verification.foundItemId,
+        claimant_id: verification.claimantId,
+        claimant_name: verification.claimantName,
+        status: verification.status,
+        admin_review_state: verification.adminReviewState,
+        questions: verification.questions || [],
+      })
+      .select('*')
+      .single();
+    if (error) return null;
+    return mapDbVerification(data);
+  },
+
+  async updateVerification(verificationId, updates) {
+    if (!isSupabaseConfigured || !supabase) return;
+    const payload = {};
+    if (updates.status !== undefined) payload.status = updates.status;
+    if (updates.adminReviewState !== undefined) payload.admin_review_state = updates.adminReviewState;
+    if (updates.questions !== undefined) payload.questions = updates.questions;
+    if (updates.submittedAt !== undefined) payload.submitted_at = updates.submittedAt;
+    await supabase.from('verifications').update(payload).eq('id', verificationId);
+  },
+
+  async fetchRecoveries() {
+    if (!isSupabaseConfigured || !supabase) return [];
+    const { data, error } = await supabase
+      .from('recoveries')
+      .select('*')
+      .order('updated_at', { ascending: false });
+    if (error) return [];
+    return (data || []).map(mapDbRecovery);
+  },
+
+  async createRecovery(recovery) {
+    if (!isSupabaseConfigured || !supabase) return null;
+    const { data, error } = await supabase
+      .from('recoveries')
+      .insert({
+        item_id: recovery.itemId,
+        item_name: recovery.itemName,
+        claimant_name: recovery.claimantName,
+        finder_name: recovery.finderName,
+        current_stage: recovery.currentStage,
+        handover_location: recovery.handoverLocation,
+        scheduled_at: recovery.scheduledAt,
+        stage_dates: recovery.stageDates || {},
+      })
+      .select('*')
+      .single();
+    if (error) return null;
+    return mapDbRecovery(data);
+  },
+
+  async updateRecovery(recoveryId, updates) {
+    if (!isSupabaseConfigured || !supabase) return;
+    await supabase
+      .from('recoveries')
+      .update({
+        current_stage: updates.currentStage,
+        stage_dates: updates.stageDates,
+        updated_at: updates.updatedAt,
+      })
+      .eq('id', recoveryId);
   },
 
   async fetchUserNotifications(userId) {

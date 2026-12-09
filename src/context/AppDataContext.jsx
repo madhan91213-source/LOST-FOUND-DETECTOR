@@ -51,15 +51,20 @@ export function AppDataProvider({ children }) {
 
     async function hydrateLive() {
       try {
-        const [publicList, ownList, notifList] = await Promise.all([
-          databaseService.fetchPublicItems(),
-          user?.id
-            ? isAdmin
-              ? databaseService.fetchAdminItems()
-              : databaseService.fetchUserItems(user.id)
-            : Promise.resolve([]),
-          user?.id ? databaseService.fetchUserNotifications(user.id) : Promise.resolve([]),
-        ]);
+        const [publicList, ownList, notifList, matchList, verList, recList, profileList] =
+          await Promise.all([
+            databaseService.fetchPublicItems(),
+            user?.id
+              ? isAdmin
+                ? databaseService.fetchAdminItems()
+                : databaseService.fetchUserItems(user.id)
+              : Promise.resolve([]),
+            user?.id ? databaseService.fetchUserNotifications(user.id) : Promise.resolve([]),
+            user?.id ? databaseService.fetchMatches() : Promise.resolve([]),
+            user?.id ? databaseService.fetchVerifications() : Promise.resolve([]),
+            user?.id ? databaseService.fetchRecoveries() : Promise.resolve([]),
+            isAdmin ? databaseService.fetchAdminProfiles() : Promise.resolve([]),
+          ]);
 
         if (!active) return;
 
@@ -75,8 +80,17 @@ export function AppDataProvider({ children }) {
 
         if (user?.id) {
           setNotifications(notifList || []);
+          setMatches(matchList || []);
+          setVerifications(verList || []);
+          setRecoveries(recList || []);
+          if (isAdmin && Array.isArray(profileList)) {
+            setUsers(profileList);
+          }
         } else {
           setNotifications([]);
+          setMatches([]);
+          setVerifications([]);
+          setRecoveries([]);
         }
       } catch {
         // Keep current state gracefully on transient network failure
@@ -176,8 +190,28 @@ export function AppDataProvider({ children }) {
       setItems((prev) => [newItem, ...prev]);
 
       if (discovered.length > 0) {
-        const newMatches = discovered.map((d) => d.match);
-        const newVerifications = discovered.map((d) => d.verification);
+        let newMatches = discovered.map((d) => d.match);
+        let newVerifications = discovered.map((d) => d.verification);
+
+        if (databaseService.isConnected) {
+          const persistedPairs = await Promise.all(
+            discovered.map(async (d) => {
+              const savedMatch = await databaseService.createMatch(d.match);
+              if (!savedMatch) return d;
+              const savedVer = await databaseService.createVerification({
+                ...d.verification,
+                matchId: savedMatch.id,
+              });
+              return {
+                match: savedMatch,
+                verification: savedVer || { ...d.verification, matchId: savedMatch.id },
+              };
+            })
+          );
+          newMatches = persistedPairs.map((p) => p.match);
+          newVerifications = persistedPairs.map((p) => p.verification);
+        }
+
         setMatches((prev) => [...newMatches, ...prev]);
         setVerifications((prev) => [...newVerifications, ...prev]);
 
@@ -220,6 +254,14 @@ export function AppDataProvider({ children }) {
   const submitVerificationAnswers = useCallback(
     (verificationId, answersMap) => {
       const submittedAt = new Date().toISOString();
+      const target = verifications.find((v) => v.id === verificationId);
+      const updatedQuestions = target
+        ? target.questions.map((q) => ({
+            ...q,
+            claimantAnswer: answersMap[q.id] ?? q.claimantAnswer,
+          }))
+        : [];
+
       setVerifications((prev) =>
         prev.map((v) => {
           if (v.id !== verificationId) return v;
@@ -236,6 +278,17 @@ export function AppDataProvider({ children }) {
         })
       );
 
+      if (databaseService.isConnected) {
+        databaseService
+          .updateVerification(verificationId, {
+            status: 'pending_admin_review',
+            adminReviewState: 'awaiting_decision',
+            submittedAt,
+            questions: updatedQuestions,
+          })
+          .catch(() => {});
+      }
+
       addNotification({
         type: 'verification_request',
         title: 'Verification Answers Submitted',
@@ -243,7 +296,7 @@ export function AppDataProvider({ children }) {
         actionUrl: `/dashboard/verification/${verificationId}`,
       });
     },
-    [addNotification]
+    [verifications, addNotification]
   );
 
   const reviewMatch = useCallback((matchId, decision) => {
@@ -252,6 +305,9 @@ export function AppDataProvider({ children }) {
         m.id === matchId ? { ...m, verificationStatus: decision } : m
       )
     );
+    if (databaseService.isConnected) {
+      databaseService.updateMatchStatus(matchId, decision).catch(() => {});
+    }
   }, []);
 
   const reviewVerification = useCallback(
@@ -280,33 +336,50 @@ export function AppDataProvider({ children }) {
         approved ? REPORT_STATUSES.HANDOVER_APPROVED : REPORT_STATUSES.OPEN
       );
 
+      if (databaseService.isConnected) {
+        databaseService
+          .updateVerification(verificationId, {
+            status: approved ? 'verified' : 'rejected',
+            adminReviewState: approved ? 'approved' : 'rejected',
+          })
+          .catch(() => {});
+      }
+
       if (approved) {
         const lostItem = items.find((i) => i.id === targetVer.lostItemId);
+        const newRecovery = {
+          id: `rec-${Date.now()}`,
+          itemId: targetVer.lostItemId,
+          itemName: lostItem?.name || 'Verified Item',
+          claimantName: targetVer.claimantName,
+          finderName: 'Verified Finder',
+          currentStage: 4,
+          handoverLocation: 'Public Safety Verified Handover Desk',
+          scheduledAt: new Date(Date.now() + 86400000 * 2).toISOString(),
+          updatedAt: new Date().toISOString(),
+          stageDates: {
+            reported: lostItem?.createdAt || new Date().toISOString(),
+            match_found: new Date().toISOString(),
+            verification: new Date().toISOString(),
+            handover: new Date().toISOString(),
+            returned: null,
+          },
+        };
+
         setRecoveries((prev) => {
           const exists = prev.some((r) => r.itemId === targetVer.lostItemId);
-          if (exists) return prev;
-          return [
-            {
-              id: `rec-${Date.now()}`,
-              itemId: targetVer.lostItemId,
-              itemName: lostItem?.name || 'Verified Item',
-              claimantName: targetVer.claimantName,
-              finderName: 'Verified Finder',
-              currentStage: 4,
-              handoverLocation: 'Public Safety Verified Handover Desk',
-              scheduledAt: new Date(Date.now() + 86400000 * 2).toISOString(),
-              updatedAt: new Date().toISOString(),
-              stageDates: {
-                reported: lostItem?.createdAt || new Date().toISOString(),
-                match_found: new Date().toISOString(),
-                verification: new Date().toISOString(),
-                handover: new Date().toISOString(),
-                returned: null,
-              },
-            },
-            ...prev,
-          ];
+          return exists ? prev : [newRecovery, ...prev];
         });
+
+        if (databaseService.isConnected) {
+          databaseService.createRecovery(newRecovery).then((saved) => {
+            if (saved) {
+              setRecoveries((prev) =>
+                prev.map((r) => (r.id === newRecovery.id ? saved : r))
+              );
+            }
+          });
+        }
       }
 
       addNotification({
@@ -334,6 +407,11 @@ export function AppDataProvider({ children }) {
       const nextStage = target.currentStage + 1;
       const stageKey = nextStage === 5 ? 'returned' : 'handover';
 
+      const nextStageDates = {
+        ...target.stageDates,
+        [stageKey]: now,
+      };
+
       setRecoveries((prev) =>
         prev.map((rec) =>
           rec.id === recoveryId
@@ -341,14 +419,21 @@ export function AppDataProvider({ children }) {
                 ...rec,
                 currentStage: nextStage,
                 updatedAt: now,
-                stageDates: {
-                  ...rec.stageDates,
-                  [stageKey]: now,
-                },
+                stageDates: nextStageDates,
               }
             : rec
         )
       );
+
+      if (databaseService.isConnected) {
+        databaseService
+          .updateRecovery(recoveryId, {
+            currentStage: nextStage,
+            stageDates: nextStageDates,
+            updatedAt: now,
+          })
+          .catch(() => {});
+      }
 
       if (nextStage === 5) {
         updateItemStatus(target.itemId, REPORT_STATUSES.RETURNED);
@@ -376,15 +461,21 @@ export function AppDataProvider({ children }) {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
   }, []);
 
-  const toggleUserStatus = useCallback((userId) => {
-    setUsers((prev) =>
-      prev.map((u) =>
-        u.id === userId
-          ? { ...u, status: u.status === 'active' ? 'suspended' : 'active' }
-          : u
-      )
-    );
-  }, []);
+  const toggleUserStatus = useCallback(
+    (userId) => {
+      const target = users.find((u) => u.id === userId);
+      const nextStatus = target?.status === 'active' ? 'suspended' : 'active';
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.id === userId ? { ...u, status: nextStatus } : u
+        )
+      );
+      if (databaseService.isConnected) {
+        databaseService.updateProfileStatus(userId, nextStatus).catch(() => {});
+      }
+    },
+    [users]
+  );
 
   const value = useMemo(
     () => ({

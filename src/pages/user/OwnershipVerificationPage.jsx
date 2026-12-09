@@ -88,7 +88,9 @@ export function OwnershipVerificationPage() {
               <p className="mt-1 text-sm font-bold text-[#14243A]">{foundItem.name}</p>
               <p className="text-xs text-[#64748B]">
                 {foundItem.location}
-                {match ? ` · ${match.overallConfidence}% demo confidence` : ''}
+                {match
+                  ? ` · ${match.overallConfidence}% ${match.isLiveAgentMatch ? 'live match confidence' : 'demo confidence'}`
+                  : ''}
               </p>
             </div>
           </div>

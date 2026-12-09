@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { authService } from '../services/authService';
+import { databaseService } from '../services/databaseService';
 import { USER_ROLES } from '../utils/constants';
 
 const AuthContext = createContext(null);
@@ -58,6 +59,14 @@ export function AuthProvider({ children }) {
       const { role: _ignoredRole, email: _ignoredEmail, ...safeUpdates } = updates;
       const updated = { ...prev, ...safeUpdates };
       authService.persistSession(updated);
+      if (databaseService.isConnected && prev.id) {
+        databaseService
+          .updateUserProfile(prev.id, {
+            fullName: updated.fullName,
+            city: updated.city,
+          })
+          .catch(() => {});
+      }
       return updated;
     });
   };

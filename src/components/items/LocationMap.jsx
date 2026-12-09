@@ -2,21 +2,26 @@ import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import { DEFAULT_MAP_CENTER } from '../../utils/constants';
 
+function validCoords(coords) {
+  return Array.isArray(coords) && coords.length === 2 && Number.isFinite(coords[0]) && Number.isFinite(coords[1]);
+}
+
 /**
  * OpenStreetMap + Leaflet map wrapper.
  * Supports read-only display and interactive pin selection when `interactive` is true.
  */
 export function LocationMap({
-  coordinates = DEFAULT_MAP_CENTER,
+  coordinates,
   label = 'Reported general area',
   interactive = false,
   onSelectCoordinates,
   heightClass = 'h-64',
 }) {
+  const safeCoords = validCoords(coordinates) ? coordinates : DEFAULT_MAP_CENTER;
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const markerRef = useRef(null);
-  const initialCoordsRef = useRef(coordinates || DEFAULT_MAP_CENTER);
+  const initialCoordsRef = useRef(safeCoords);
   const initialLabelRef = useRef(label);
   const onSelectRef = useRef(onSelectCoordinates);
 
@@ -73,7 +78,7 @@ export function LocationMap({
   }, [interactive]);
 
   useEffect(() => {
-    if (!mapRef.current || !markerRef.current || !coordinates) return;
+    if (!mapRef.current || !markerRef.current || !validCoords(coordinates)) return;
     markerRef.current.setLatLng(coordinates);
     mapRef.current.setView(coordinates, mapRef.current.getZoom());
   }, [coordinates]);
@@ -91,11 +96,9 @@ export function LocationMap({
             ? 'Click anywhere on the map to adjust approximate area coordinates.'
             : 'Approximate public area shown for privacy protection.'}
         </span>
-        {coordinates && (
-          <span className="font-mono text-[11px] text-[#14243A]">
-            {coordinates[0].toFixed(4)}, {coordinates[1].toFixed(4)}
-          </span>
-        )}
+        <span className="font-mono text-[11px] text-[#14243A]">
+          {safeCoords[0].toFixed(4)}, {safeCoords[1].toFixed(4)}
+        </span>
       </div>
     </div>
   );
