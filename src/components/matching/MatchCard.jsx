@@ -33,9 +33,15 @@ export function MatchCard({ match, verificationId, onDismiss, showAdminActions =
             <Sparkles className="h-3.5 w-3.5 text-[#0E9F6E]" aria-hidden="true" />
             {match.overallConfidence}% Match Confidence
           </span>
-          <span className="rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-800">
-            Demonstration Data
-          </span>
+          {match.isLiveAgentMatch ? (
+            <span className="rounded-full border border-[#A7E8CE] bg-[#DDF7EC] px-2.5 py-0.5 text-[11px] font-semibold text-[#0B6E4F]">
+              Live Agent Match
+            </span>
+          ) : (
+            <span className="rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-800">
+              Demonstration Data
+            </span>
+          )}
           <StatusBadge status={match.verificationStatus} />
         </div>
         <span className="text-xs text-[#64748B]">Analyzed {formatDate(match.createdAt)}</span>
@@ -78,6 +84,19 @@ export function MatchCard({ match, verificationId, onDismiss, showAdminActions =
       <p className="mt-4 rounded-xl bg-[#F7F9FC] px-4 py-3 text-xs leading-relaxed text-[#172B45]">
         <strong className="text-[#14243A]">Investigation Summary:</strong> {match.aiSummary}
       </p>
+
+      {Array.isArray(match.agentTrace) && match.agentTrace.length > 0 && (
+        <ul className="mt-3 flex flex-wrap gap-2" aria-label="Multi-agent pipeline trace">
+          {match.agentTrace.map((step) => (
+            <li
+              key={step}
+              className="rounded-lg border border-[#E5EAF0] bg-white px-2.5 py-1 text-[11px] font-medium text-[#64748B]"
+            >
+              {step}
+            </li>
+          ))}
+        </ul>
+      )}
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <ScoreBar label="Image Similarity" score={match.imageSimilarity} />

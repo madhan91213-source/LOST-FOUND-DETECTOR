@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, Lock, MapPin } from 'lucide-react';
+import { CheckCircle2, Lock, MapPin, Sparkles } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useAppData } from '../../context/AppDataContext';
 import { DEFAULT_MAP_CENTER, ITEM_CATEGORIES, ITEM_CONDITIONS } from '../../utils/constants';
@@ -37,7 +37,7 @@ export function ReportForm({ type = 'lost' }) {
   });
   const [uploadedImage, setUploadedImage] = useState(null);
   const [errors, setErrors] = useState({});
-  const [createdReport, setCreatedReport] = useState(null);
+  const [submissionResult, setSubmissionResult] = useState(null);
 
   const handleChange = (field, val) => {
     setValues((prev) => ({ ...prev, [field]: val }));
@@ -56,7 +56,7 @@ export function ReportForm({ type = 'lost' }) {
 
     const fallbackImg = CATEGORY_DEFAULT_IMAGES[values.category] || '/images/items/camera.svg';
 
-    const report = addReport(
+    const result = addReport(
       {
         type,
         name: values.name.trim(),
@@ -78,11 +78,14 @@ export function ReportForm({ type = 'lost' }) {
       user
     );
 
-    setCreatedReport(report);
+    setSubmissionResult(result);
     setErrors({});
   };
 
-  if (createdReport) {
+  if (submissionResult) {
+    const { report: createdReport, discoveredMatches } = submissionResult;
+    const topMatch = discoveredMatches?.[0];
+
     return (
       <div role="status" className="rounded-2xl border border-[#A7E8CE] bg-white p-8 text-center shadow-xs">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#DDF7EC] text-[#0E9F6E]">
@@ -95,6 +98,35 @@ export function ReportForm({ type = 'lost' }) {
           &ldquo;{createdReport.name}&rdquo; is now listed in your reports and public search.
           {!isLost && ' Your private distinguishing details remain confidential and hidden from public view.'}
         </p>
+
+        {topMatch ? (
+          <div className="mx-auto mt-6 max-w-lg rounded-2xl border border-[#0E9F6E]/40 bg-[#DDF7EC]/30 p-5 text-left">
+            <div className="flex items-center gap-2 text-xs font-bold text-[#0B6E4F]">
+              <Sparkles className="h-4 w-4" aria-hidden="true" />
+              Multi-Agent Investigation Found {discoveredMatches.length} Potential Match
+              {discoveredMatches.length > 1 ? 'es' : ''} ({topMatch.match.overallConfidence}% Top Confidence)
+            </div>
+            <p className="mt-1.5 text-xs text-[#172B45]">{topMatch.match.aiSummary}</p>
+            <ul className="mt-3 space-y-1 text-[11px] text-[#64748B]">
+              {topMatch.match.agentTrace?.map((line) => (
+                <li key={line}>• {line}</li>
+              ))}
+            </ul>
+            <div className="mt-4">
+              <Link
+                to="/dashboard/matches"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#14243A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0B1728]"
+              >
+                Inspect Potential Matches &rarr;
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <div className="mx-auto mt-5 max-w-md rounded-xl border border-[#E5EAF0] bg-[#F7F9FC] p-3.5 text-xs text-[#64748B]">
+            Our 4 investigation agents scanned all active listings and found no immediate match yet. We will alert you automatically when a matching report arrives.
+          </div>
+        )}
+
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           <Link
             to={`/items/${createdReport.id}`}

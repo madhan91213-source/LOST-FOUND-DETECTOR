@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import { REPORT_STATUSES } from '../utils/constants';
+import { runMultiAgentInvestigation } from '../services/agentWorkflowService';
 import {
   DEMO_USERS,
   INITIAL_ITEMS,
@@ -31,7 +32,7 @@ export function AppDataProvider({ children }) {
 
   const addReport = useCallback(
     (reportInput, currentUser) => {
-      const newItem = {
+      const baseItem = {
         id: `rep-${Date.now()}`,
         status: REPORT_STATUSES.OPEN,
         reporterId: currentUser?.id || 'usr-101',
@@ -40,18 +41,38 @@ export function AppDataProvider({ children }) {
         ...reportInput,
       };
 
+      const discovered = runMultiAgentInvestigation(baseItem, items);
+      const newItem =
+        discovered.length > 0
+          ? { ...baseItem, status: REPORT_STATUSES.MATCH_FOUND }
+          : baseItem;
+
       setItems((prev) => [newItem, ...prev]);
 
-      addNotification({
-        type: 'recovery_update',
-        title: `${newItem.type === 'lost' ? 'Lost' : 'Found'} Report Published`,
-        message: `"${newItem.name}" has been logged and indexed for matching.`,
-        actionUrl: `/items/${newItem.id}`,
-      });
+      if (discovered.length > 0) {
+        const newMatches = discovered.map((d) => d.match);
+        const newVerifications = discovered.map((d) => d.verification);
+        setMatches((prev) => [...newMatches, ...prev]);
+        setVerifications((prev) => [...newVerifications, ...prev]);
 
-      return newItem;
+        addNotification({
+          type: 'match_alert',
+          title: `Multi-Agent Alert: ${discovered.length} Potential Match${discovered.length > 1 ? 'es' : ''} Found (${discovered[0].match.overallConfidence}%)`,
+          message: `Our investigation agents found a candidate match for "${newItem.name}".`,
+          actionUrl: '/dashboard/matches',
+        });
+      } else {
+        addNotification({
+          type: 'recovery_update',
+          title: `${newItem.type === 'lost' ? 'Lost' : 'Found'} Report Published`,
+          message: `"${newItem.name}" has been logged and indexed for multi-agent matching.`,
+          actionUrl: `/items/${newItem.id}`,
+        });
+      }
+
+      return { report: newItem, discoveredMatches: discovered };
     },
-    [addNotification]
+    [items, addNotification]
   );
 
   const updateItemStatus = useCallback((itemId, nextStatus) => {
