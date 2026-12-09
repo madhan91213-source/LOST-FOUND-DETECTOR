@@ -39,4 +39,28 @@ describe('Filtering & Validation Logic', () => {
     expect(validatePassword('onlyletters')).toBeTruthy();
     expect(validatePassword('StrongPass1')).toBe('');
   });
+
+  it('excludes own submissions and returned/closed items from community explore results', () => {
+    const currentUserId = 'usr-101';
+    const sampleWithClosed = [
+      ...INITIAL_ITEMS,
+      {
+        ...INITIAL_ITEMS[1],
+        id: 'rep-returned-99',
+        reporterId: 'usr-999',
+        status: 'returned',
+      },
+    ];
+
+    const exploreVisible = sampleWithClosed.filter(
+      (item) =>
+        item.status !== 'returned' &&
+        item.status !== 'closed' &&
+        item.reporterId !== currentUserId
+    );
+
+    expect(exploreVisible.some((i) => i.reporterId === currentUserId)).toBe(false);
+    expect(exploreVisible.some((i) => i.id === 'rep-returned-99')).toBe(false);
+    expect(exploreVisible.length).toBeGreaterThan(0);
+  });
 });

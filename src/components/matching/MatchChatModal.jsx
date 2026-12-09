@@ -12,6 +12,7 @@ export function MatchChatModal({
   onClose,
   match,
   onDismissMatch,
+  onOwnerConfirm,
   onApproveHandover,
   onConfirmHandover,
 }) {
@@ -42,6 +43,20 @@ export function MatchChatModal({
   }, [matchMessages, matchId]);
 
   const isFinder = Boolean(match?.foundItem?.reporterId && match.foundItem.reporterId === user?.id);
+  const ownerConfirmed = Boolean(
+    match?.ownerConfirmed ||
+      match?.verificationStatus === 'owner_confirmed' ||
+      match?.verificationStatus === 'verified' ||
+      match?.verificationStatus === 'returned'
+  );
+  const finderVerified = Boolean(
+    match?.finderVerified ||
+      match?.verificationStatus === 'finder_verified' ||
+      match?.verificationStatus === 'verified' ||
+      match?.verificationStatus === 'returned'
+  );
+  const isReadOnlyHistory =
+    match?.verificationStatus === 'returned' || match?.verificationStatus === 'dismissed';
   const counterpartyLabel = isFinder ? 'Owner / Claimant' : 'Finder';
   const counterpartyName = isFinder
     ? match?.lostItem?.reporterName || 'Item Owner'
@@ -259,39 +274,41 @@ export function MatchChatModal({
           </div>
         )}
 
-        {/* Composer */}
-        <form onSubmit={handleSend} className="space-y-2">
-          <div className="flex gap-2">
-            <label htmlFor="match-chat-input" className="sr-only">
-              Write a message to {counterpartyName}
-            </label>
-            <input
-              ref={inputRef}
-              id="match-chat-input"
-              type="text"
-              value={draft}
-              maxLength={1000}
-              onChange={(e) => {
-                setDraft(e.target.value);
-                if (error) setError('');
-              }}
-              placeholder={`Message ${counterpartyName}...`}
-              className="min-h-11 flex-1 rounded-xl border border-[#E5EAF0] bg-white px-3.5 text-sm text-[#172B45] focus:border-[#0E9F6E] focus:outline-none"
-            />
-            <button
-              type="submit"
-              disabled={sending || !draft.trim()}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[#0E9F6E] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#0B875D] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <Send className="h-4 w-4" aria-hidden="true" />
-              {sending ? 'Sending...' : 'Send'}
-            </button>
-          </div>
-        </form>
+        {/* Composer (disabled in archived Past/History conversations) */}
+        {!isReadOnlyHistory && (
+          <form onSubmit={handleSend} className="space-y-2">
+            <div className="flex gap-2">
+              <label htmlFor="match-chat-input" className="sr-only">
+                Write a message to {counterpartyName}
+              </label>
+              <input
+                ref={inputRef}
+                id="match-chat-input"
+                type="text"
+                value={draft}
+                maxLength={1000}
+                onChange={(e) => {
+                  setDraft(e.target.value);
+                  if (error) setError('');
+                }}
+                placeholder={`Message ${counterpartyName}...`}
+                className="min-h-11 flex-1 rounded-xl border border-[#E5EAF0] bg-white px-3.5 text-sm text-[#172B45] focus:border-[#0E9F6E] focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={sending || !draft.trim()}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[#0E9F6E] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#0B875D] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Send className="h-4 w-4" aria-hidden="true" />
+                {sending ? 'Sending...' : 'Send'}
+              </button>
+            </div>
+          </form>
+        )}
 
         {/* Footer quick actions */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5EAF0] pt-3">
-          {!isFinder && onDismissMatch && match.verificationStatus !== 'returned' ? (
+          {!isFinder && onDismissMatch && !isReadOnlyHistory ? (
             <button
               type="button"
               onClick={() => {
@@ -307,9 +324,38 @@ export function MatchChatModal({
             <span />
           )}
 
+          {!isFinder &&
+            match.verificationStatus !== 'verified' &&
+            !isReadOnlyHistory &&
+            (ownerConfirmed ? (
+              <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#A7E8CE] bg-[#DDF7EC]/60 px-3.5 py-2 text-xs font-semibold text-[#0B6E4F]">
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Yes, It&apos;s Mine Confirmed {!finderVerified ? '(Waiting for Finder)' : '✓'}
+              </span>
+            ) : (
+              onOwnerConfirm && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onOwnerConfirm(match);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#0E9F6E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0B875D]"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Yes, It&apos;s Mine
+                </button>
+              )
+            ))}
+
           {isFinder &&
             match.verificationStatus !== 'verified' &&
-            match.verificationStatus !== 'returned' && (
+            !isReadOnlyHistory &&
+            (finderVerified ? (
+              <span className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-800">
+                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                Owner Verified &check; {!ownerConfirmed ? "(Waiting for Owner's \"Yes, It's Mine\")" : ''}
+              </span>
+            ) : (
               <div
                 className="flex flex-wrap items-center gap-2 rounded-xl border border-[#E5EAF0] bg-[#F7F9FC] px-3 py-1.5"
                 role="group"
@@ -345,7 +391,7 @@ export function MatchChatModal({
                   </button>
                 )}
               </div>
-            )}
+            ))}
 
           {match.verificationStatus === 'verified' && onConfirmHandover && (
             <div className="flex flex-wrap items-center gap-2">

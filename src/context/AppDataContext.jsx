@@ -581,14 +581,9 @@ export function AppDataProvider({ children }) {
 
       appendMatchMessageLocal(createdMessage);
 
-      const targetMatch = matches.find((m) => m.id === effectiveMatchId || m.id === matchId);
-      if (targetMatch && targetMatch.verificationStatus === 'not_started') {
-        reviewMatch(targetMatch.id, 'owner_confirmed');
-      }
-
       return { message: createdMessage, syncedToDb };
     },
-    [user?.id, user?.fullName, matches, appendMatchMessageLocal, reviewMatch]
+    [user?.id, user?.fullName, matches, appendMatchMessageLocal]
   );
 
   const reviewVerification = useCallback(
@@ -879,86 +874,130 @@ export function AppDataProvider({ children }) {
     return discoveries.length;
   }, [isAdmin, items, matches, user?.id]);
 
-  const approveMatchHandover = useCallback(
-    async (match) => {
-      if (!match) return;
+  const updateApprovalGate = useCallback(
+    async (match, { nextOwnerConfirmed, nextFinderVerified }) => {
+      if (!match) return { verified: false };
       const now = new Date().toISOString();
+      const bothApproved = Boolean(nextOwnerConfirmed && nextFinderVerified);
+      const nextStatus = bothApproved
+        ? 'verified'
+        : nextFinderVerified
+          ? 'finder_verified'
+          : nextOwnerConfirmed
+            ? 'owner_confirmed'
+            : 'not_started';
 
       setMatches((prev) =>
         prev.map((m) =>
-          m.id === match.id ? { ...m, verificationStatus: 'verified' } : m
+          m.id === match.id
+            ? {
+                ...m,
+                ownerConfirmed: nextOwnerConfirmed,
+                finderVerified: nextFinderVerified,
+                verificationStatus: nextStatus,
+              }
+            : m
         )
       );
-      if (databaseService.isConnected) {
-        databaseService.updateMatchStatus(match.id, 'verified').catch(() => {});
-      }
 
-      [match.lostItemId, match.foundItemId].filter(Boolean).forEach((itemId) => {
-        const target = items.find((i) => i.id === itemId);
-        if (target && target.status !== REPORT_STATUSES.RETURNED) {
-          setItems((prev) =>
-            prev.map((i) =>
-              i.id === itemId ? { ...i, status: REPORT_STATUSES.HANDOVER_APPROVED } : i
-            )
-          );
-          if (databaseService.isConnected && (isAdmin || target.reporterId === user?.id)) {
-            databaseService
-              .updateItemStatus(itemId, REPORT_STATUSES.HANDOVER_APPROVED)
-              .catch(() => {});
-          }
-        }
-      });
+      if (databaseService.isConnected) {
+        databaseService
+          .updateMatchFields(match.id, {
+            ownerConfirmed: nextOwnerConfirmed,
+            finderVerified: nextFinderVerified,
+            verificationStatus: nextStatus,
+          })
+          .catch(() => {});
+      }
 
       const lostItem = match.lostItem || items.find((i) => i.id === match.lostItemId);
       const foundItem = match.foundItem || items.find((i) => i.id === match.foundItemId);
-      const targetItemId = foundItem?.id || lostItem?.id;
 
-      if (targetItemId) {
-        const newRecovery = {
-          id: `rec-${Date.now()}`,
-          itemId: targetItemId,
-          itemName: lostItem?.name || foundItem?.name || 'Matched Item',
-          claimantName: lostItem?.reporterName || 'Verified Owner',
-          finderName: foundItem?.reporterName || user?.fullName || 'Verified Finder',
-          currentStage: 4,
-          handoverLocation: foundItem?.location || lostItem?.location || 'Coordinated Handover Point',
-          scheduledAt: new Date(Date.now() + 86400000).toISOString(),
-          updatedAt: now,
-          stageDates: {
-            reported: lostItem?.createdAt || foundItem?.createdAt || now,
-            match_found: match.createdAt || now,
-            verification: now,
-            handover: now,
-            returned: null,
-          },
-        };
-
-        setRecoveries((prev) => {
-          const exists = prev.some(
-            (r) => r.itemId === match.lostItemId || r.itemId === match.foundItemId
-          );
-          return exists ? prev : [newRecovery, ...prev];
+      if (bothApproved) {
+        [match.lostItemId, match.foundItemId].filter(Boolean).forEach((itemId) => {
+          const target = items.find((i) => i.id === itemId);
+          if (target && target.status !== REPORT_STATUSES.RETURNED) {
+            setItems((prev) =>
+              prev.map((i) =>
+                i.id === itemId ? { ...i, status: REPORT_STATUSES.HANDOVER_APPROVED } : i
+              )
+            );
+            if (databaseService.isConnected && (isAdmin || target.reporterId === user?.id)) {
+              databaseService
+                .updateItemStatus(itemId, REPORT_STATUSES.HANDOVER_APPROVED)
+                .catch(() => {});
+            }
+          }
         });
 
-        if (databaseService.isConnected) {
-          databaseService.createRecovery(newRecovery).then((saved) => {
-            if (saved) {
-              setRecoveries((prev) =>
-                prev.map((r) => (r.id === newRecovery.id ? saved : r))
-              );
-            }
+        const targetItemId = foundItem?.id || lostItem?.id;
+        if (targetItemId) {
+          const newRecovery = {
+            id: `rec-${Date.now()}`,
+            itemId: targetItemId,
+            itemName: lostItem?.name || foundItem?.name || 'Matched Item',
+            claimantName: lostItem?.reporterName || 'Verified Owner',
+            finderName: foundItem?.reporterName || user?.fullName || 'Verified Finder',
+            currentStage: 4,
+            handoverLocation: foundItem?.location || lostItem?.location || 'Coordinated Handover Point',
+            scheduledAt: new Date(Date.now() + 86400000).toISOString(),
+            updatedAt: now,
+            stageDates: {
+              reported: lostItem?.createdAt || foundItem?.createdAt || now,
+              match_found: match.createdAt || now,
+              verification: now,
+              handover: now,
+              returned: null,
+            },
+          };
+
+          setRecoveries((prev) => {
+            const exists = prev.some(
+              (r) => r.itemId === match.lostItemId || r.itemId === match.foundItemId
+            );
+            return exists ? prev : [newRecovery, ...prev];
           });
+
+          if (databaseService.isConnected) {
+            databaseService.createRecovery(newRecovery).then((saved) => {
+              if (saved) {
+                setRecoveries((prev) =>
+                  prev.map((r) => (r.id === newRecovery.id ? saved : r))
+                );
+              }
+            });
+          }
         }
+
+        addNotification({
+          type: 'ownership_confirmed',
+          title: 'Verified by Both Parties — Proceed to Handover',
+          message: `"${lostItem?.name || foundItem?.name || 'Matched item'}" passed both Owner ("Yes, It's Mine") and Finder Verification. Mark Handovered once exchanged.`,
+          actionUrl: '/dashboard/matches',
+        });
       }
 
-      addNotification({
-        type: 'ownership_confirmed',
-        title: 'Owner Verified via Chat — Handover Approved',
-        message: `"${lostItem?.name || foundItem?.name || 'Matched item'}" is approved for safe handover. Coordinate pickup in Recovery Tracking.`,
-        actionUrl: '/dashboard/recovery',
-      });
+      return { verified: bothApproved };
     },
     [items, isAdmin, user?.id, user?.fullName, addNotification]
+  );
+
+  const confirmOwnerMatch = useCallback(
+    (match) =>
+      updateApprovalGate(match, {
+        nextOwnerConfirmed: true,
+        nextFinderVerified: Boolean(match?.finderVerified),
+      }),
+    [updateApprovalGate]
+  );
+
+  const approveMatchHandover = useCallback(
+    (match) =>
+      updateApprovalGate(match, {
+        nextOwnerConfirmed: Boolean(match?.ownerConfirmed),
+        nextFinderVerified: true,
+      }),
+    [updateApprovalGate]
   );
 
   const confirmMatchHandover = useCallback(
@@ -1085,6 +1124,7 @@ export function AppDataProvider({ children }) {
         sendMatchMessage,
         startVerificationForMatch,
         rescanMatches,
+        confirmOwnerMatch,
         approveMatchHandover,
         confirmMatchHandover,
         completeMatchReturn,
@@ -1117,6 +1157,7 @@ export function AppDataProvider({ children }) {
       sendMatchMessage,
       startVerificationForMatch,
       rescanMatches,
+      confirmOwnerMatch,
       approveMatchHandover,
       confirmMatchHandover,
       completeMatchReturn,

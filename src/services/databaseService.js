@@ -38,6 +38,8 @@ function mapDbMatch(row) {
     locationCompatibility: row.location_compatibility,
     timeCompatibility: row.time_compatibility,
     verificationStatus: row.verification_status,
+    ownerConfirmed: Boolean(row.owner_confirmed),
+    finderVerified: Boolean(row.finder_verified),
     ownerHandovered: Boolean(row.owner_handovered),
     finderHandovered: Boolean(row.finder_handovered),
     aiSummary: row.ai_summary,
@@ -199,6 +201,8 @@ export const databaseService = {
     if (!isSupabaseConfigured || !supabase || !matchId) return null;
     const payload = {};
     if (fields.verificationStatus !== undefined) payload.verification_status = fields.verificationStatus;
+    if (fields.ownerConfirmed !== undefined) payload.owner_confirmed = fields.ownerConfirmed;
+    if (fields.finderVerified !== undefined) payload.finder_verified = fields.finderVerified;
     if (fields.ownerHandovered !== undefined) payload.owner_handovered = fields.ownerHandovered;
     if (fields.finderHandovered !== undefined) payload.finder_handovered = fields.finderHandovered;
     if (Object.keys(payload).length === 0) return null;
@@ -212,7 +216,13 @@ export const databaseService = {
 
     if (error) {
       const msg = String(error.message || '').toLowerCase();
-      if ((msg.includes('owner_handovered') || msg.includes('finder_handovered')) && payload.verification_status) {
+      if (
+        (msg.includes('owner_confirmed') ||
+          msg.includes('finder_verified') ||
+          msg.includes('owner_handovered') ||
+          msg.includes('finder_handovered')) &&
+        payload.verification_status
+      ) {
         const retry = await supabase
           .from('matches')
           .update({ verification_status: payload.verification_status })

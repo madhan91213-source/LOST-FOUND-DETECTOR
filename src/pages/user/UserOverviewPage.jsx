@@ -27,7 +27,9 @@ export function UserOverviewPage() {
 
   const totalLost = statsSource.filter((i) => i.type === 'lost').length;
   const totalFound = statsSource.filter((i) => i.type === 'found').length;
-  const activeMatches = matches.filter((m) => m.verificationStatus !== 'dismissed').length;
+  const activeMatches = matches.filter(
+    (m) => m.verificationStatus !== 'dismissed' && m.verificationStatus !== 'returned'
+  ).length;
   const recoveredCount = recoveries.filter((r) => r.currentStage === 5).length;
 
   return (

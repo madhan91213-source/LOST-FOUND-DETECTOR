@@ -97,6 +97,8 @@ create table if not exists public.matches (
   location_compatibility int not null,
   time_compatibility int not null,
   verification_status text not null default 'not_started',
+  owner_confirmed boolean not null default false,
+  finder_verified boolean not null default false,
   owner_handovered boolean not null default false,
   finder_handovered boolean not null default false,
   ai_summary text,
@@ -105,6 +107,8 @@ create table if not exists public.matches (
   created_at timestamptz not null default now()
 );
 
+alter table public.matches add column if not exists owner_confirmed boolean not null default false;
+alter table public.matches add column if not exists finder_verified boolean not null default false;
 alter table public.matches add column if not exists owner_handovered boolean not null default false;
 alter table public.matches add column if not exists finder_handovered boolean not null default false;
 
@@ -480,7 +484,7 @@ create trigger on_match_message_created
   after insert on public.match_messages
   for each row execute procedure public.notify_on_match_message();
 
--- Auto-complete match return once both owner and finder confirm handover
+-- Auto-sync verification (requires BOTH owner_confirmed + finder_verified) and return (requires BOTH handover flags)
 create or replace function public.handle_match_handover_sync()
 returns trigger
 language plpgsql
@@ -488,12 +492,24 @@ security definer
 set search_path = public
 as $$
 begin
-  if new.owner_handovered = true and new.finder_handovered = true then
+  if new.verification_status = 'dismissed' then
+    return new;
+  end if;
+
+  if (new.owner_handovered = true and new.finder_handovered = true) or new.verification_status = 'returned' then
     new.verification_status := 'returned';
-  elsif new.verification_status = 'returned' then
+    new.owner_confirmed := true;
+    new.finder_verified := true;
     new.owner_handovered := true;
     new.finder_handovered := true;
+  elsif new.owner_confirmed = true and new.finder_verified = true then
+    new.verification_status := 'verified';
+  elsif new.finder_verified = true then
+    new.verification_status := 'finder_verified';
+  elsif new.owner_confirmed = true then
+    new.verification_status := 'owner_confirmed';
   end if;
+
   return new;
 end;
 $$;
@@ -552,6 +568,37 @@ begin
       );
     end if;
   elsif tg_op = 'UPDATE' then
+    if (old.owner_confirmed is distinct from new.owner_confirmed)
+       and new.owner_confirmed = true
+       and new.finder_verified = false
+       and v_found_reporter is not null
+       and v_found_reporter is distinct from v_lost_reporter then
+      insert into public.notifications (user_id, type, title, message, action_url, read)
+      values (
+        v_found_reporter,
+        'verification_request',
+        'Owner Confirmed "Yes, It''s Mine"',
+        'Lost owner confirmed "' || v_item_name || '". Complete Owner Verification (✓ / ✕) after chatting.',
+        '/dashboard/matches',
+        false
+      );
+    end if;
+
+    if (old.finder_verified is distinct from new.finder_verified)
+       and new.finder_verified = true
+       and new.owner_confirmed = false
+       and v_lost_reporter is not null then
+      insert into public.notifications (user_id, type, title, message, action_url, read)
+      values (
+        v_lost_reporter,
+        'verification_request',
+        'Finder Passed Owner Verification',
+        'Finder verified your answers for "' || v_item_name || '". Click "Yes, It''s Mine" in Potential Matches to proceed to handover.',
+        '/dashboard/matches',
+        false
+      );
+    end if;
+
     if old.verification_status is distinct from new.verification_status and new.verification_status = 'verified' then
       update public.items
       set status = 'handover_approved'
@@ -563,8 +610,20 @@ begin
         values (
           v_lost_reporter,
           'ownership_confirmed',
-          'Owner Verified — Confirm Handover',
-          'Finder verified your ownership for "' || v_item_name || '". Mark Handovered once you receive the item.',
+          'Verified — Proceed to Handover',
+          'Both Owner ("Yes, It''s Mine") and Finder Verification are complete for "' || v_item_name || '". Mark Handovered once exchanged.',
+          '/dashboard/matches',
+          false
+        );
+      end if;
+
+      if v_found_reporter is not null and v_found_reporter is distinct from v_lost_reporter then
+        insert into public.notifications (user_id, type, title, message, action_url, read)
+        values (
+          v_found_reporter,
+          'ownership_confirmed',
+          'Verified — Proceed to Handover',
+          'Both sides confirmed for "' || v_item_name || '". Mark Handovered once exchanged.',
           '/dashboard/matches',
           false
         );

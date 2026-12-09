@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Eye, FilePlus2, Trash2 } from 'lucide-react';
+import { Eye, FilePlus2, History, Trash2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useAppData } from '../../context/AppDataContext';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
@@ -17,21 +17,24 @@ export function MyReportsPage() {
   const [statusTab, setStatusTab] = useState('all');
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
 
-  const userReports = useMemo(() => {
+  const { activeReports, pastReports } = useMemo(() => {
     const owned = items.filter((i) => i.reporterId === user?.id);
     const source =
       owned.length > 0 || isLiveDatabase || user?.id !== 'usr-101'
         ? owned
         : items.filter((i) => i.reporterId === 'usr-101');
-    return source
-      .filter((i) => filterType === 'all' || i.type === filterType)
-      .filter((i) => {
-        const isClosed = i.status === 'returned' || i.status === 'closed';
-        if (statusTab === 'active') return !isClosed;
-        if (statusTab === 'previous') return isClosed;
-        return true;
-      });
-  }, [items, user, filterType, statusTab, isLiveDatabase]);
+    const typed = source.filter((i) => filterType === 'all' || i.type === filterType);
+    const active = [];
+    const past = [];
+    typed.forEach((item) => {
+      if (item.status === 'returned' || item.status === 'closed') {
+        past.push(item);
+      } else {
+        active.push(item);
+      }
+    });
+    return { activeReports: active, pastReports: past };
+  }, [items, user, filterType, isLiveDatabase]);
 
   const columns = [
     {
@@ -111,9 +114,9 @@ export function MyReportsPage() {
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="inline-flex rounded-xl border border-[#E5EAF0] bg-white p-0.5">
             {[
-              { id: 'all', label: 'All' },
-              { id: 'active', label: 'Active' },
-              { id: 'previous', label: 'Previous / Returned' },
+              { id: 'all', label: `All (${activeReports.length + pastReports.length})` },
+              { id: 'active', label: `Active (${activeReports.length})` },
+              { id: 'previous', label: `Past / History (${pastReports.length})` },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -148,13 +151,38 @@ export function MyReportsPage() {
         </div>
       </div>
 
-      <DataTable
-        caption="Personal lost and found reports"
-        columns={columns}
-        rows={userReports}
-        emptyTitle="No reports yet"
-        emptyDescription="Submit a lost or found item report to see it tracked here."
-      />
+      {statusTab !== 'previous' && (
+        <section className="space-y-3">
+          <h2 className="text-sm font-bold uppercase tracking-wider text-[#64748B]">
+            Active Reports ({activeReports.length})
+          </h2>
+          <DataTable
+            caption="Active personal lost and found reports"
+            columns={columns}
+            rows={activeReports}
+            emptyTitle="No active reports"
+            emptyDescription="Submit a lost or found item report to see it tracked here."
+          />
+        </section>
+      )}
+
+      {(statusTab === 'previous' || (statusTab === 'all' && pastReports.length > 0)) && (
+        <section className="space-y-3 pt-2">
+          <div className="flex items-center gap-2">
+            <History className="h-4 w-4 text-[#64748B]" aria-hidden="true" />
+            <h2 className="text-sm font-bold uppercase tracking-wider text-[#64748B]">
+              Past / History ({pastReports.length})
+            </h2>
+          </div>
+          <DataTable
+            caption="Past and returned reports history"
+            columns={columns}
+            rows={pastReports}
+            emptyTitle="No past reports yet"
+            emptyDescription="Completed and returned items will appear here under Past / History."
+          />
+        </section>
+      )}
 
       <Modal
         open={Boolean(confirmDeleteId)}

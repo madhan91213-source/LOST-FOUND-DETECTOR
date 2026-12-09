@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { PlusCircle } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 import { useAppData } from '../../context/AppDataContext';
 import { filterAndSortItems, sanitizePublicItem } from '../../services/itemService';
 import { useDebounce } from '../../hooks/useDebounce';
@@ -14,6 +15,7 @@ import { EmptyState } from '../../components/common/EmptyState';
 
 export function ExploreItemsPage() {
   useDocumentTitle('Explore Public Items');
+  const { user } = useAuth();
   const { items } = useAppData();
   const [searchParams] = useSearchParams();
 
@@ -42,14 +44,20 @@ export function ExploreItemsPage() {
   }, []);
 
   const filteredItems = useMemo(() => {
-    const activeItems = items
-      .filter((item) => item.status !== 'returned' && item.status !== 'closed')
+    const uid = user?.id;
+    const communityItems = items
+      .filter(
+        (item) =>
+          item.status !== 'returned' &&
+          item.status !== 'closed' &&
+          (!uid || item.reporterId !== uid)
+      )
       .map(sanitizePublicItem);
-    return filterAndSortItems(activeItems, {
+    return filterAndSortItems(communityItems, {
       ...filters,
       query: debouncedQuery,
     });
-  }, [items, filters, debouncedQuery]);
+  }, [items, user, filters, debouncedQuery]);
 
   const handleReset = () => {
     setQuery('');

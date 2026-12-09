@@ -36,20 +36,35 @@ export function MatchCard({
   match,
   currentUserId,
   messageCount = 0,
-  onConfirmAndChat,
+  onOpenChat,
+  onOwnerConfirm,
   onApproveHandover,
   onConfirmHandover,
   onDismiss,
   showAdminActions = false,
   onApproveMatch,
+  readOnlyHistory = false,
 }) {
   const { lostItem, foundItem } = match;
   const [confirmingRemove, setConfirmingRemove] = useState(false);
 
   const isFinder = Boolean(foundItem.reporterId && foundItem.reporterId === currentUserId);
   const isLostOwner = Boolean(lostItem.reporterId && lostItem.reporterId === currentUserId);
+  const ownerConfirmed = Boolean(
+    match.ownerConfirmed ||
+      match.verificationStatus === 'owner_confirmed' ||
+      match.verificationStatus === 'verified' ||
+      match.verificationStatus === 'returned'
+  );
+  const finderVerified = Boolean(
+    match.finderVerified ||
+      match.verificationStatus === 'finder_verified' ||
+      match.verificationStatus === 'verified' ||
+      match.verificationStatus === 'returned'
+  );
   const isVerifiedHandover = match.verificationStatus === 'verified';
   const isReturned = match.verificationStatus === 'returned';
+  const isDismissed = match.verificationStatus === 'dismissed';
   const ownerDone = Boolean(match.ownerHandovered);
   const finderDone = Boolean(match.finderHandovered);
 
@@ -57,11 +72,9 @@ export function MatchCard({
     ? messageCount > 0
       ? `Chat & Verify Owner (${messageCount})`
       : 'Chat & Verify Owner'
-    : match.verificationStatus === 'owner_confirmed' || isVerifiedHandover || isReturned || messageCount > 0
-      ? messageCount > 0
-        ? `Chat with Finder (${messageCount})`
-        : 'Chat with Finder'
-      : "Yes, That's Mine — Chat with Finder";
+    : messageCount > 0
+      ? `Chat with Finder (${messageCount})`
+      : 'Chat with Finder';
 
   return (
     <article className="rounded-2xl border border-[#E5EAF0] bg-white p-5 shadow-xs transition-shadow hover:shadow-md">
@@ -162,9 +175,36 @@ export function MatchCard({
               Flag for Verification
             </button>
           </>
+        ) : readOnlyHistory || isReturned || isDismissed ? (
+          <div className="flex w-full flex-wrap items-center justify-between gap-2">
+            <span className="rounded-lg bg-[#F7F9FC] px-2.5 py-1 text-xs font-semibold text-[#64748B]">
+              Past / History &middot; {isReturned ? 'Handover Completed' : 'Dismissed'}
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {onOpenChat && messageCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onOpenChat(match)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5EAF0] bg-white px-3.5 py-2 text-xs font-semibold text-[#14243A] hover:border-[#0E9F6E]"
+                >
+                  <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                  Chat History ({messageCount})
+                </button>
+              )}
+              {isReturned && (
+                <Link
+                  to="/dashboard/recovery"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#A7E8CE] bg-[#DDF7EC] px-4 py-2 text-xs font-semibold text-[#0B6E4F]"
+                >
+                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                  Returned — View Timeline
+                </Link>
+              )}
+            </div>
+          </div>
         ) : (
           <>
-            {!isFinder && onDismiss && match.verificationStatus !== 'dismissed' && !isReturned && (
+            {(!isFinder || isLostOwner) && onDismiss && (
               confirmingRemove ? (
                 <div className="flex flex-wrap items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5">
                   <span className="text-xs font-semibold text-rose-800">
@@ -200,25 +240,46 @@ export function MatchCard({
               )
             )}
 
-            {onConfirmAndChat && match.verificationStatus !== 'dismissed' && (
+            {onOpenChat && (
               <button
                 type="button"
-                onClick={() => onConfirmAndChat(match)}
+                onClick={() => onOpenChat(match)}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-[#14243A] bg-white px-4 py-2 text-xs font-semibold text-[#14243A] transition-colors hover:bg-[#14243A] hover:text-white"
               >
-                {match.verificationStatus === 'owner_confirmed' || isFinder || isVerifiedHandover || isReturned ? (
-                  <MessageSquare className="h-4 w-4" aria-hidden="true" />
-                ) : (
-                  <CheckCircle2 className="h-4 w-4 text-[#0E9F6E]" aria-hidden="true" />
-                )}
+                <MessageSquare className="h-4 w-4" aria-hidden="true" />
                 {chatButtonLabel}
               </button>
             )}
 
-            {isFinder &&
-              !isVerifiedHandover &&
-              !isReturned &&
-              match.verificationStatus !== 'dismissed' && (
+            {/* Gate 1: Lost Owner's "Yes, It's Mine" confirmation */}
+            {(!isFinder || isLostOwner) && !isVerifiedHandover && (
+              ownerConfirmed ? (
+                <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#A7E8CE] bg-[#DDF7EC]/60 px-3.5 py-2 text-xs font-semibold text-[#0B6E4F]">
+                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                  Yes, It&apos;s Mine {!finderVerified ? '(Waiting for Finder Verification)' : '✓'}
+                </span>
+              ) : (
+                onOwnerConfirm && (
+                  <button
+                    type="button"
+                    onClick={() => onOwnerConfirm(match)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#0E9F6E] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0B875D]"
+                  >
+                    <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                    Yes, It&apos;s Mine
+                  </button>
+                )
+              )
+            )}
+
+            {/* Gate 2: Finder's Owner Verification (Tick / Cross) */}
+            {isFinder && !isVerifiedHandover && (
+              finderVerified ? (
+                <span className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-800">
+                  <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                  Owner Verified &check; {!ownerConfirmed ? "(Waiting for Owner's \"Yes, It's Mine\")" : ''}
+                </span>
+              ) : (
                 <div
                   className="inline-flex items-center gap-2 rounded-xl border border-[#E5EAF0] bg-[#F7F9FC] px-3 py-1.5"
                   role="group"
@@ -252,7 +313,8 @@ export function MatchCard({
                     </button>
                   )}
                 </div>
-              )}
+              )
+            )}
 
             {isVerifiedHandover && onConfirmHandover && (
               <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#A7E8CE] bg-[#DDF7EC]/45 px-3 py-2">
@@ -313,15 +375,6 @@ export function MatchCard({
               </div>
             )}
 
-            {isReturned && (
-              <Link
-                to="/dashboard/recovery"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#A7E8CE] bg-[#DDF7EC] px-4 py-2 text-xs font-semibold text-[#0B6E4F]"
-              >
-                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                Returned — View Timeline
-              </Link>
-            )}
           </>
         )}
       </div>

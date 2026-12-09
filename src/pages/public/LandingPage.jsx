@@ -77,7 +77,7 @@ const WHY_CHOOSE_US = [
 
 export function LandingPage() {
   useDocumentTitle('Public AI-Powered Item Recovery');
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const { items } = useAppData();
 
   const recentlyFound = isAuthenticated
@@ -86,7 +86,8 @@ export function LandingPage() {
           (item) =>
             item.type === 'found' &&
             item.status !== 'returned' &&
-            item.status !== 'closed'
+            item.status !== 'closed' &&
+            (!user?.id || item.reporterId !== user.id)
         )
         .slice(0, 3)
         .map(sanitizePublicItem)
