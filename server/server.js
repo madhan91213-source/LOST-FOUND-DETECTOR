@@ -18,6 +18,19 @@ app.use((_req, res, next) => {
 app.use(cors({ origin: env.corsOrigin }));
 app.use(express.json({ limit: '2mb' }));
 
+app.get('/', (_req, res) => {
+  res.json({
+    ok: true,
+    service: 'Lost & Found Detective API',
+    endpoints: [
+      'GET /api/health',
+      'GET /api/items',
+      'POST /api/items/investigate',
+      'POST /api/items/assistant',
+    ],
+  });
+});
+
 app.use('/api/health', healthRoutes);
 app.use('/api/items', itemRoutes);
 
