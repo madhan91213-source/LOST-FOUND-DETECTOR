@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, Lock, MapPin, Sparkles } from 'lucide-react';
+import { CheckCircle2, LocateFixed, Lock, MapPin, Search, Sparkles } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useAppData } from '../../context/AppDataContext';
 import { DEFAULT_MAP_CENTER, ITEM_CATEGORIES, ITEM_CONDITIONS } from '../../utils/constants';
 import { validateItemReport } from '../../utils/validators';
 import { uploadItemImage } from '../../services/storageService';
+import { reverseGeocodeCoords, searchLocationCoords } from '../../services/geocodingService';
 import { ImageUploader } from '../../components/items/ImageUploader';
 import { LocationMap } from '../../components/items/LocationMap';
 
@@ -41,11 +42,70 @@ export function ReportForm({ type = 'lost' }) {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [submissionResult, setSubmissionResult] = useState(null);
+  const [locating, setLocating] = useState(false);
+  const [locationHint, setLocationHint] = useState('');
 
   const handleChange = (field, val) => {
     setValues((prev) => ({ ...prev, [field]: val }));
     if (errors[field]) {
       setErrors((prev) => ({ ...prev, [field]: '' }));
+    }
+  };
+
+  const handleUseCurrentLocation = () => {
+    setLocationHint('');
+    if (!navigator.geolocation) {
+      setLocationHint('Geolocation is not supported by your browser. Click the map to place a pin.');
+      return;
+    }
+
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        const coords = [
+          Number(position.coords.latitude.toFixed(5)),
+          Number(position.coords.longitude.toFixed(5)),
+        ];
+        handleChange('coordinates', coords);
+
+        try {
+          const areaLabel = await reverseGeocodeCoords(coords[0], coords[1]);
+          handleChange('location', areaLabel);
+          setLocationHint(`Current GPS area pinned: ${areaLabel}`);
+        } catch {
+          handleChange('location', `Near ${coords[0].toFixed(3)}, ${coords[1].toFixed(3)}`);
+          setLocationHint('GPS coordinates pinned on map. You can refine the landmark name above.');
+        } finally {
+          setLocating(false);
+        }
+      },
+      () => {
+        setLocating(false);
+        setLocationHint('Location permission denied. Click anywhere on the map or type the area manually.');
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  };
+
+  const handlePinLocationOnMap = async () => {
+    if (!values.location.trim()) {
+      setLocationHint('Enter a landmark or neighborhood first to search on the map.');
+      return;
+    }
+    setLocating(true);
+    setLocationHint('');
+    try {
+      const match = await searchLocationCoords(values.location);
+      if (match) {
+        handleChange('coordinates', match.coordinates);
+        setLocationHint(`Map centered on: ${match.label}`);
+      } else {
+        setLocationHint('No matching place found. Try a broader city or click directly on the map.');
+      }
+    } catch {
+      setLocationHint('Map lookup unavailable right now. You can click directly on the map.');
+    } finally {
+      setLocating(false);
     }
   };
 
@@ -265,18 +325,46 @@ export function ReportForm({ type = 'lost' }) {
           <label htmlFor="report-location" className="mb-1.5 block text-sm font-semibold text-[#14243A]">
             {isLost ? 'Lost Location' : 'Found Location'} <span className="text-rose-600" aria-hidden="true">*</span>
           </label>
-          <div className="relative">
-            <MapPin className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#64748B]" aria-hidden="true" />
-            <input
-              id="report-location"
-              type="text"
-              required
-              value={values.location}
-              onChange={(e) => handleChange('location', e.target.value)}
-              aria-invalid={Boolean(errors.location)}
-              placeholder="General landmark, transit hub, or neighborhood"
-              className="min-h-11 w-full rounded-xl border border-[#E5EAF0] pr-3.5 pl-10 text-sm text-[#172B45] focus:border-[#0E9F6E] focus:outline-none"
-            />
+          <div className="flex gap-2">
+            <div className="relative flex-1">
+              <MapPin className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#64748B]" aria-hidden="true" />
+              <input
+                id="report-location"
+                type="text"
+                required
+                value={values.location}
+                onChange={(e) => handleChange('location', e.target.value)}
+                aria-invalid={Boolean(errors.location)}
+                placeholder="General landmark, transit hub, or neighborhood"
+                className="min-h-11 w-full rounded-xl border border-[#E5EAF0] pr-3.5 pl-10 text-sm text-[#172B45] focus:border-[#0E9F6E] focus:outline-none"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={handlePinLocationOnMap}
+              disabled={locating}
+              title="Find entered location on map"
+              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border border-[#E5EAF0] bg-[#F7F9FC] px-3 text-xs font-semibold text-[#14243A] hover:border-[#0E9F6E] hover:text-[#0E9F6E] disabled:opacity-60"
+            >
+              <Search className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Find on Map</span>
+            </button>
+          </div>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={handleUseCurrentLocation}
+              disabled={locating}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#A7E8CE] bg-[#DDF7EC]/60 px-3 py-1.5 text-xs font-semibold text-[#0B6E4F] transition-colors hover:bg-[#DDF7EC] disabled:opacity-60"
+            >
+              <LocateFixed className="h-3.5 w-3.5" aria-hidden="true" />
+              {locating ? 'Detecting location...' : 'Use My Current Location'}
+            </button>
+            {locationHint && (
+              <span role="status" className="text-[11px] text-[#64748B]">
+                {locationHint}
+              </span>
+            )}
           </div>
           {errors.location && <p role="alert" className="mt-1 text-xs font-medium text-rose-600">{errors.location}</p>}
         </div>
@@ -369,7 +457,18 @@ export function ReportForm({ type = 'lost' }) {
         <LocationMap
           coordinates={values.coordinates}
           interactive
-          onSelectCoordinates={(coords) => handleChange('coordinates', coords)}
+          onSelectCoordinates={async (coords) => {
+            handleChange('coordinates', coords);
+            if (!values.location.trim()) {
+              try {
+                const area = await reverseGeocodeCoords(coords[0], coords[1]);
+                handleChange('location', area);
+                setLocationHint(`Pinned area: ${area}`);
+              } catch {
+                // Keep manual location optional if reverse lookup fails
+              }
+            }
+          }}
           heightClass="h-56"
         />
       </div>
