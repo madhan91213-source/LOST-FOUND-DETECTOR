@@ -99,29 +99,25 @@ export function AppRoutes() {
   return (
     <Suspense fallback={<RouteFallback />}>
       <Routes>
-        {/* Public Routes */}
+        {/* Public Routes (No internal items exposed) */}
         <Route element={<PublicLayout />}>
           <Route path="/" element={<LandingPage />} />
-          <Route
-            path="/explore"
-            element={
-              <ProtectedRoute allowedRoles={[USER_ROLES.USER, USER_ROLES.ADMIN]}>
-                <ExploreItemsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/items/:id"
-            element={
-              <ProtectedRoute allowedRoles={[USER_ROLES.USER, USER_ROLES.ADMIN]}>
-                <ItemDetailsPage />
-              </ProtectedRoute>
-            }
-          />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
+        </Route>
+
+        {/* Member Item Exploration & Details inside Member Workspace */}
+        <Route
+          element={
+            <ProtectedRoute allowedRoles={[USER_ROLES.USER, USER_ROLES.ADMIN]}>
+              <DashboardLayout />
+            </ProtectedRoute>
+          }
+        >
+          <Route path="/explore" element={<ExploreItemsPage />} />
+          <Route path="/items/:id" element={<ItemDetailsPage />} />
         </Route>
 
         {/* Registered User Dashboard */}

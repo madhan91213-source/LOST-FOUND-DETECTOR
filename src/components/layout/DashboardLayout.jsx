@@ -8,6 +8,7 @@ import {
   MapPinCheckInside,
   Menu,
   PackageCheck,
+  Search,
   Sparkles,
   UserCircle,
   ExternalLink,
@@ -18,6 +19,7 @@ import { useAppData } from '../../context/AppDataContext';
 
 const USER_NAV_ITEMS = [
   { to: '/dashboard', label: 'Overview', icon: LayoutDashboard, end: true },
+  { to: '/explore', label: 'Explore Items', icon: Search },
   { to: '/dashboard/report-lost', label: 'Report Lost Item', icon: FilePlus2 },
   { to: '/dashboard/report-found', label: 'Report Found Item', icon: PackageCheck },
   { to: '/dashboard/my-reports', label: 'My Reports', icon: FolderSearch },
@@ -74,7 +76,7 @@ export function DashboardLayout() {
               to="/explore"
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5EAF0] bg-[#F7F9FC] px-3 py-1.5 text-xs font-semibold text-[#14243A] hover:border-[#0E9F6E] hover:text-[#0E9F6E]"
             >
-              Explore Public Feed
+              Explore Items
               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
             <Link

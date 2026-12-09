@@ -43,22 +43,19 @@ export function AppDataProvider({ children }) {
     loadLocalState('notifications', INITIAL_NOTIFICATIONS)
   );
   const [users, setUsers] = useState(() => loadLocalState('users', DEMO_USERS));
+  const [itemsLoading, setItemsLoading] = useState(databaseService.isConnected);
 
   // Hydrate live items & user records from Supabase only when authenticated
   useEffect(() => {
     if (!databaseService.isConnected) return;
     if (!user?.id) {
-      setItems([]);
-      setNotifications([]);
-      setMatches([]);
-      setVerifications([]);
-      setRecoveries([]);
       return;
     }
 
     let active = true;
 
     async function hydrateLive() {
+      setItemsLoading(true);
       try {
         const [publicList, ownList, notifList, matchList, verList, recList, profileList] =
           await Promise.all([
@@ -93,6 +90,8 @@ export function AppDataProvider({ children }) {
         }
       } catch {
         // Keep current state gracefully on transient network failure
+      } finally {
+        if (active) setItemsLoading(false);
       }
     }
 
@@ -477,34 +476,40 @@ export function AppDataProvider({ children }) {
   );
 
   const value = useMemo(
-    () => ({
-      items,
-      matches,
-      verifications,
-      recoveries,
-      notifications,
-      users,
-      isLiveDatabase: databaseService.isConnected,
-      addReport,
-      updateItemStatus,
-      deleteItemReport,
-      submitVerificationAnswers,
-      reviewMatch,
-      reviewVerification,
-      advanceRecoveryStage,
-      markNotificationRead,
-      markAllNotificationsRead,
-      toggleUserStatus,
-      addNotification,
-      resetDemoData,
-    }),
+    () => {
+      const hideLiveUnauth = databaseService.isConnected && !user?.id;
+      return {
+        items: hideLiveUnauth ? [] : items,
+        matches: hideLiveUnauth ? [] : matches,
+        verifications: hideLiveUnauth ? [] : verifications,
+        recoveries: hideLiveUnauth ? [] : recoveries,
+        notifications: hideLiveUnauth ? [] : notifications,
+        users,
+        itemsLoading,
+        isLiveDatabase: databaseService.isConnected,
+        addReport,
+        updateItemStatus,
+        deleteItemReport,
+        submitVerificationAnswers,
+        reviewMatch,
+        reviewVerification,
+        advanceRecoveryStage,
+        markNotificationRead,
+        markAllNotificationsRead,
+        toggleUserStatus,
+        addNotification,
+        resetDemoData,
+      };
+    },
     [
+      user?.id,
       items,
       matches,
       verifications,
       recoveries,
       notifications,
       users,
+      itemsLoading,
       addReport,
       updateItemStatus,
       deleteItemReport,
