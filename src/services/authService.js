@@ -3,6 +3,29 @@ import { DEMO_USERS } from '../utils/demoData';
 import { isSupabaseConfigured, supabase } from './supabaseClient';
 
 const AUTH_STORAGE_KEY = 'lfd_demo_session';
+const LOCAL_USERS_KEY = 'lfd_local_registered_users';
+let memoryRegisteredUsers = [];
+
+function getLocalRegisteredUsers() {
+  try {
+    if (typeof localStorage === 'undefined') return memoryRegisteredUsers;
+    const raw = localStorage.getItem(LOCAL_USERS_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return memoryRegisteredUsers;
+  }
+}
+
+function saveLocalRegisteredUsers(users) {
+  memoryRegisteredUsers = users;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(LOCAL_USERS_KEY, JSON.stringify(users));
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 async function fetchProfileRole(userId, fallbackEmail, fallbackName) {
   if (!supabase) return { role: USER_ROLES.USER, fullName: fallbackName, city: 'Community Member' };
@@ -23,7 +46,7 @@ async function fetchProfileRole(userId, fallbackEmail, fallbackName) {
 
 /**
  * Role-aware authentication service supporting both live Supabase Auth
- * and zero-config Phase 1 local demonstration sessions.
+ * and zero-config local demonstration sessions, strictly enforcing unique emails.
  */
 export const authService = {
   isLiveAuth: isSupabaseConfigured,
@@ -31,10 +54,39 @@ export const authService = {
   getStoredSession() {
     try {
       const raw = localStorage.getItem(AUTH_STORAGE_KEY);
-      return raw ? JSON.parse(raw) : null;
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      // Never reuse non-UUID demo accounts when live Supabase is active
+      if (isSupabaseConfigured && parsed?.id && !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(parsed.id)) {
+        localStorage.removeItem(AUTH_STORAGE_KEY);
+        return null;
+      }
+      return parsed;
     } catch {
       return null;
     }
+  },
+
+  async syncLiveSession() {
+    if (!isSupabaseConfigured || !supabase) return this.getStoredSession();
+    const { data } = await supabase.auth.getSession();
+    const sessionUser = data?.session?.user;
+    if (!sessionUser) {
+      this.persistSession(null);
+      return null;
+    }
+    const profile = await fetchProfileRole(
+      sessionUser.id,
+      sessionUser.email,
+      sessionUser.user_metadata?.full_name
+    );
+    const hydrated = {
+      id: sessionUser.id,
+      email: sessionUser.email,
+      ...profile,
+    };
+    this.persistSession(hydrated);
+    return hydrated;
   },
 
   persistSession(user) {
@@ -75,37 +127,41 @@ export const authService = {
       };
     }
 
-    const matched = DEMO_USERS.find(
+    const allLocalUsers = [...DEMO_USERS, ...getLocalRegisteredUsers()];
+    const matched = allLocalUsers.find(
       (u) => u.email.toLowerCase() === normalizedEmail
     );
     if (matched) return { ...matched };
 
-    return {
-      id: `usr-${Date.now()}`,
-      fullName: normalizedEmail.split('@')[0].replace(/[._-]/g, ' '),
-      email: normalizedEmail,
-      role: USER_ROLES.USER,
-      city: 'Public Member',
-      joinedAt: new Date().toISOString(),
-      status: 'active',
-      reportsCount: 0,
-    };
+    throw new Error('No account found with this email. Please create an account first.');
   },
 
   async register({ fullName, email, password }) {
-    if (!fullName?.trim() || !email?.trim() || !password) {
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+    if (!fullName?.trim() || !normalizedEmail || !password) {
       throw new Error('All registration fields are required.');
     }
 
     if (isSupabaseConfigured && supabase) {
       const { data, error } = await supabase.auth.signUp({
-        email: email.trim().toLowerCase(),
+        email: normalizedEmail,
         password,
         options: {
           data: { full_name: fullName.trim() },
         },
       });
-      if (error) throw new Error(error.message);
+      if (error) {
+        if (/already registered|already exists/i.test(error.message)) {
+          throw new Error('An account with this email already exists. Each user must use a unique email.');
+        }
+        throw new Error(error.message);
+      }
+
+      // Supabase returns empty identities array when email is already registered (enumeration protection)
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        throw new Error('An account with this email already exists. Each user must use a unique email.');
+      }
+
       if (!data.user) {
         throw new Error('Check your email to confirm your registration.');
       }
@@ -118,24 +174,36 @@ export const authService = {
 
       return {
         id: data.user.id,
-        email: email.trim().toLowerCase(),
+        email: normalizedEmail,
         requiresEmailConfirmation: !data.session,
         ...profile,
         role: USER_ROLES.USER, // Enforced in Supabase trigger + client
       };
     }
 
+    // Local / demo mode: strictly enforce unique email across all users
+    const existingUsers = [...DEMO_USERS, ...getLocalRegisteredUsers()];
+    const emailTaken = existingUsers.some(
+      (u) => u.email.toLowerCase() === normalizedEmail
+    );
+    if (emailTaken) {
+      throw new Error('An account with this email already exists. Each user must use a unique email.');
+    }
+
     // Security invariant: public registration NEVER grants administrator privileges.
-    return {
+    const createdUser = {
       id: `usr-${Date.now()}`,
       fullName: fullName.trim(),
-      email: email.trim().toLowerCase(),
+      email: normalizedEmail,
       role: USER_ROLES.USER,
       city: 'Community Member',
       joinedAt: new Date().toISOString(),
       status: 'active',
       reportsCount: 0,
     };
+
+    saveLocalRegisteredUsers([...getLocalRegisteredUsers(), createdUser]);
+    return createdUser;
   },
 
   async logout() {
@@ -151,7 +219,7 @@ export const authService = {
     }
 
     if (isSupabaseConfigured && supabase) {
-      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
         redirectTo: `${window.location.origin}/reset-password`,
       });
       if (error) throw new Error(error.message);

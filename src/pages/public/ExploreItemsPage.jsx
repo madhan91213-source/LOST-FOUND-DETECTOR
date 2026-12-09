@@ -17,18 +17,22 @@ export function ExploreItemsPage() {
   const { items } = useAppData();
   const [searchParams] = useSearchParams();
 
-  const initialType = searchParams.get('type') || 'all';
+  const urlType = searchParams.get('type') || 'all';
 
   const [query, setQuery] = useState('');
   const [view, setView] = useState('grid');
   const [loading, setLoading] = useState(true);
   const [filters, setFilters] = useState({
-    type: initialType,
+    type: urlType,
     category: 'all',
     location: '',
     date: '',
     sort: 'latest',
   });
+
+  useEffect(() => {
+    setFilters((prev) => (prev.type === urlType ? prev : { ...prev, type: urlType }));
+  }, [urlType]);
 
   const debouncedQuery = useDebounce(query, 200);
 

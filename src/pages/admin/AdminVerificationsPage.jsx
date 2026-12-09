@@ -1,7 +1,8 @@
-import { CheckCircle2, Lock, XCircle } from 'lucide-react';
+import { CheckCircle2, Lock, ShieldCheck, XCircle } from 'lucide-react';
 import { useAppData } from '../../context/AppDataContext';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { StatusBadge } from '../../components/common/StatusBadge';
+import { EmptyState } from '../../components/common/EmptyState';
 import { formatDateTime } from '../../utils/formatters';
 
 export function AdminVerificationsPage() {
@@ -17,28 +18,35 @@ export function AdminVerificationsPage() {
         </p>
       </div>
 
-      <div className="space-y-5">
-        {verifications.map((ver) => {
-          const lostItem = items.find((i) => i.id === ver.lostItemId);
-          const foundItem = items.find((i) => i.id === ver.foundItemId);
+      {verifications.length === 0 ? (
+        <EmptyState
+          icon={ShieldCheck}
+          title="No verification requests yet"
+          description="Verification requests appear here once claimants submit ownership answers."
+        />
+      ) : (
+        <div className="space-y-5">
+          {verifications.map((ver) => {
+            const lostItem = items.find((i) => i.id === ver.lostItemId);
+            const foundItem = items.find((i) => i.id === ver.foundItemId);
 
-          return (
-            <section
-              key={ver.id}
-              className="rounded-2xl border border-[#E5EAF0] bg-white p-6 shadow-xs"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5EAF0] pb-4">
-                <div>
-                  <h2 className="text-lg font-bold text-[#14243A]">
-                    Claimant: {ver.claimantName}
-                  </h2>
-                  <p className="text-xs text-[#64748B]">
-                    {lostItem?.name} &harr; {foundItem?.name}
-                    {ver.submittedAt ? ` · Submitted ${formatDateTime(ver.submittedAt)}` : ' · Awaiting claimant submission'}
-                  </p>
+            return (
+              <section
+                key={ver.id}
+                className="rounded-2xl border border-[#E5EAF0] bg-white p-6 shadow-xs"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5EAF0] pb-4">
+                  <div>
+                    <h2 className="text-lg font-bold text-[#14243A]">
+                      Claimant: {ver.claimantName}
+                    </h2>
+                    <p className="text-xs text-[#64748B]">
+                      {lostItem?.name || 'Lost Report'} &harr; {foundItem?.name || 'Found Report'}
+                      {ver.submittedAt ? ` · Submitted ${formatDateTime(ver.submittedAt)}` : ' · Awaiting claimant submission'}
+                    </p>
+                  </div>
+                  <StatusBadge status={ver.status} />
                 </div>
-                <StatusBadge status={ver.status} />
-              </div>
 
               <div className="mt-4 space-y-3">
                 {ver.questions.map((q, idx) => (
@@ -86,7 +94,8 @@ export function AdminVerificationsPage() {
             </section>
           );
         })}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -22,7 +22,7 @@ export function UserOverviewPage() {
   const { items, matches, recoveries, notifications, markNotificationRead } = useAppData();
 
   const myReports = items.filter((item) => item.reporterId === user?.id);
-  const displayReports = myReports.length > 0 ? myReports : items.slice(0, 4);
+  const displayReports = myReports;
 
   const totalLost = items.filter((i) => i.type === 'lost').length;
   const totalFound = items.filter((i) => i.type === 'found').length;
@@ -101,32 +101,41 @@ export function UserOverviewPage() {
           </div>
 
           <div className="mt-4 divide-y divide-[#E5EAF0]">
-            {displayReports.slice(0, 4).map((report) => (
-              <div key={report.id} className="flex items-center justify-between gap-4 py-3.5 first:pt-0 last:pb-0">
-                <div className="flex min-w-0 items-center gap-3.5">
-                  <img
-                    src={report.imageUrl}
-                    alt={report.name}
-                    className="h-12 w-12 shrink-0 rounded-xl border border-[#E5EAF0] bg-[#F7F9FC] object-cover"
-                  />
-                  <div className="min-w-0">
-                    <Link
-                      to={`/items/${report.id}`}
-                      className="block truncate text-sm font-bold text-[#14243A] hover:text-[#0E9F6E]"
-                    >
-                      {report.name}
-                    </Link>
-                    <p className="truncate text-xs text-[#64748B]">
-                      {report.location} &middot; {formatDate(report.dateTime)}
-                    </p>
+            {displayReports.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-[#E5EAF0] bg-[#F7F9FC] p-6 text-center">
+                <p className="text-sm font-semibold text-[#14243A]">No personal reports yet</p>
+                <p className="mt-1 text-xs text-[#64748B]">
+                  Submit a lost or found item report to start automated multi-agent matching.
+                </p>
+              </div>
+            ) : (
+              displayReports.slice(0, 4).map((report) => (
+                <div key={report.id} className="flex items-center justify-between gap-4 py-3.5 first:pt-0 last:pb-0">
+                  <div className="flex min-w-0 items-center gap-3.5">
+                    <img
+                      src={report.imageUrl}
+                      alt={report.name}
+                      className="h-12 w-12 shrink-0 rounded-xl border border-[#E5EAF0] bg-[#F7F9FC] object-cover"
+                    />
+                    <div className="min-w-0">
+                      <Link
+                        to={`/items/${report.id}`}
+                        className="block truncate text-sm font-bold text-[#14243A] hover:text-[#0E9F6E]"
+                      >
+                        {report.name}
+                      </Link>
+                      <p className="truncate text-xs text-[#64748B]">
+                        {report.location} &middot; {formatDate(report.dateTime)}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <StatusBadge status={report.type} />
+                    <StatusBadge status={report.status} />
                   </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <StatusBadge status={report.type} />
-                  <StatusBadge status={report.status} />
-                </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </section>
 

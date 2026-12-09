@@ -12,15 +12,18 @@ import { formatDate } from '../../utils/formatters';
 export function MyReportsPage() {
   useDocumentTitle('My Reports');
   const { user } = useAuth();
-  const { items, deleteItemReport } = useAppData();
+  const { items, isLiveDatabase, deleteItemReport } = useAppData();
   const [filterType, setFilterType] = useState('all');
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
 
   const userReports = useMemo(() => {
     const owned = items.filter((i) => i.reporterId === user?.id);
-    const source = owned.length > 0 ? owned : items.filter((i) => i.reporterId === 'usr-101');
+    const source =
+      owned.length > 0 || isLiveDatabase || user?.id !== 'usr-101'
+        ? owned
+        : items.filter((i) => i.reporterId === 'usr-101');
     return filterType === 'all' ? source : source.filter((i) => i.type === filterType);
-  }, [items, user, filterType]);
+  }, [items, user, filterType, isLiveDatabase]);
 
   const columns = [
     {

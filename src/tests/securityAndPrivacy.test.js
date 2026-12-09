@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { sanitizePublicItem } from '../services/itemService';
 import { sanitizeVerificationForClaimant } from '../services/verificationService';
 import { USER_ROLES } from '../utils/constants';
@@ -12,6 +12,12 @@ vi.mock('../services/supabaseClient', () => ({
 import { authService } from '../services/authService';
 
 describe('Security & Privacy Invariants', () => {
+  beforeEach(() => {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.clear();
+    }
+  });
+
   it('strips privateDetails and reporterId from public item listings', () => {
     const foundItem = INITIAL_ITEMS.find((i) => i.type === 'found' && i.privateDetails);
     expect(foundItem).toBeDefined();
@@ -36,12 +42,28 @@ describe('Security & Privacy Invariants', () => {
   it('never grants administrator privileges during public registration', async () => {
     const user = await authService.register({
       fullName: 'Alex Rivera',
-      email: 'alex.rivera@example.com',
+      email: 'alex.rivera.unique@example.com',
       password: 'Password123',
-      role: USER_ROLES.ADMIN, // Attempted privilege escalation input
+      role: USER_ROLES.ADMIN,
     });
 
     expect(user.role).toBe(USER_ROLES.USER);
     expect(user.role).not.toBe(USER_ROLES.ADMIN);
+  });
+
+  it('enforces unique email per user and rejects duplicate registrations', async () => {
+    await authService.register({
+      fullName: 'Priya Sharma',
+      email: 'priya.unique@example.com',
+      password: 'Password123',
+    });
+
+    await expect(
+      authService.register({
+        fullName: 'Priya Duplicate',
+        email: 'PRIYA.UNIQUE@example.com',
+        password: 'Password123',
+      })
+    ).rejects.toThrow(/unique email|already exists/i);
   });
 });

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CheckCircle2, ShieldCheck, UserCircle } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
@@ -11,6 +11,11 @@ export function ProfilePage() {
   const [fullName, setFullName] = useState(user?.fullName || '');
   const [city, setCity] = useState(user?.city || '');
   const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    setFullName(user?.fullName || '');
+    setCity(user?.city || '');
+  }, [user?.id, user?.fullName, user?.city]);
 
   const handleSubmit = (e) => {
     e.preventDefault();

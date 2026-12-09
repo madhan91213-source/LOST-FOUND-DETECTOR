@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { authService } from '../services/authService';
 import { USER_ROLES } from '../utils/constants';
 
@@ -7,6 +7,18 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => authService.getStoredSession());
   const [authLoading, setAuthLoading] = useState(false);
+
+  useEffect(() => {
+    if (!authService.isLiveAuth) return;
+    authService
+      .syncLiveSession()
+      .then((synced) => {
+        setUser(synced);
+      })
+      .catch(() => {
+        // Keep current state gracefully
+      });
+  }, []);
 
   const login = async (credentials) => {
     setAuthLoading(true);
@@ -43,7 +55,7 @@ export function AuthProvider({ children }) {
     setUser((prev) => {
       if (!prev) return prev;
       // Prevent client-side privilege escalation via profile updates
-      const { role: _ignoredRole, ...safeUpdates } = updates;
+      const { role: _ignoredRole, email: _ignoredEmail, ...safeUpdates } = updates;
       const updated = { ...prev, ...safeUpdates };
       authService.persistSession(updated);
       return updated;
