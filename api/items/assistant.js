@@ -1,11 +1,22 @@
 import { answerDetectiveQuery } from '../../server/services/aiService.js';
-import { applySecurityHeaders, validateAssistantPayload } from '../../server/utils/security.js';
+import {
+  applySecurityHeaders,
+  createRateLimiter,
+  enforceServerlessRateLimit,
+  validateAssistantPayload,
+} from '../../server/utils/security.js';
+
+const limiter = createRateLimiter({ windowMs: 60_000, maxRequests: 30 });
 
 export default async function handler(req, res) {
   applySecurityHeaders(res);
 
   if (req.method !== 'POST') {
     return res.status(405).json({ ok: false, message: 'Method not allowed.' });
+  }
+
+  if (!enforceServerlessRateLimit(limiter, req, res)) {
+    return undefined;
   }
 
   try {

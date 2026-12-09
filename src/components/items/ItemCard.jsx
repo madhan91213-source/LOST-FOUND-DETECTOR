@@ -13,6 +13,8 @@ export function ItemCard({ item, view = 'grid' }) {
           <img
             src={item.imageUrl}
             alt={item.name}
+            loading="lazy"
+            decoding="async"
             className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-103"
           />
         </Link>
@@ -61,6 +63,8 @@ export function ItemCard({ item, view = 'grid' }) {
         <img
           src={item.imageUrl}
           alt={item.name}
+          loading="lazy"
+          decoding="async"
           className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-103"
         />
         <div className="absolute top-3 left-3">

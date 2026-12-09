@@ -168,3 +168,14 @@ export function createRateLimiter({ windowMs = 60_000, maxRequests = 60 } = {}) 
 
   return { check, middleware, reset: () => hits.clear() };
 }
+
+/**
+ * Shared serverless rate-limit guard for Vercel API route handlers.
+ */
+export function enforceServerlessRateLimit(limiter, req, res) {
+  let passed = false;
+  limiter.middleware(req, res, () => {
+    passed = true;
+  });
+  return passed;
+}

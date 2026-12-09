@@ -5,6 +5,7 @@ import { AuthProvider } from './context/AuthContext';
 import { AppDataProvider } from './context/AppDataContext';
 import { AppRoutes } from './routes/AppRoutes';
 import { DetectiveAssistant } from './components/matching/DetectiveAssistant';
+import { ErrorBoundary } from './components/common/ErrorBoundary';
 
 function ScrollToTop() {
   const { pathname, hash } = useLocation();
@@ -29,12 +30,14 @@ export default function App() {
     <MotionConfig reducedMotion="user">
       <BrowserRouter>
         <ScrollToTop />
-        <AuthProvider>
-          <AppDataProvider>
-            <AppRoutes />
-            <DetectiveAssistant />
-          </AppDataProvider>
-        </AuthProvider>
+        <ErrorBoundary>
+          <AuthProvider>
+            <AppDataProvider>
+              <AppRoutes />
+              <DetectiveAssistant />
+            </AppDataProvider>
+          </AuthProvider>
+        </ErrorBoundary>
       </BrowserRouter>
     </MotionConfig>
   );

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   applySecurityHeaders,
   createRateLimiter,
+  enforceServerlessRateLimit,
   sanitizePublicRecord,
   validateAssistantPayload,
   validateInvestigatePayload,
@@ -102,6 +103,12 @@ describe('Backend Security, Validation & Rate Limiting', () => {
     );
     expect(headers['X-RateLimit-Limit']).toBe('2');
     expect(headers['Retry-After']).toBeDefined();
+
+    // Shared serverless guard mirrors middleware block cleanly
+    const slLimiter = createRateLimiter({ windowMs: 1000, maxRequests: 1 });
+    const slRes = { setHeader: () => {}, status: () => ({ json: () => {} }) };
+    expect(enforceServerlessRateLimit(slLimiter, { headers: {} }, slRes)).toBe(true);
+    expect(enforceServerlessRateLimit(slLimiter, { headers: {} }, slRes)).toBe(false);
   });
 
   it('applies mandatory HTTP security hardening headers', () => {
