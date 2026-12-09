@@ -12,7 +12,7 @@ export function ReportLostPage() {
           Provide clear item details, approximate location, and a photo so finders and AI matching can help locate it.
         </p>
       </div>
-      <ReportForm type="lost" />
+      <ReportForm key="lost" type="lost" />
     </div>
   );
 }

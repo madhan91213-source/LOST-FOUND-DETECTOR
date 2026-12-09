@@ -115,6 +115,23 @@ export function ReportForm({ type = 'lost' }) {
     const validationErrors = validateItemReport(values, type);
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
+      const fieldIdMap = {
+        name: 'report-name',
+        category: 'report-category',
+        color: 'report-color',
+        dateTime: 'report-datetime',
+        location: 'report-location',
+        description: 'report-description',
+        distinguishingFeatures: 'report-features',
+        condition: 'report-condition',
+        privateDetails: 'report-private',
+      };
+      const firstKey = Object.keys(validationErrors)[0];
+      const el = document.getElementById(fieldIdMap[firstKey]);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.focus();
+      }
       return;
     }
 
@@ -474,6 +491,12 @@ export function ReportForm({ type = 'lost' }) {
       </div>
 
       <ImageUploader value={uploadedImage} onChange={setUploadedImage} />
+
+      {Object.keys(errors).length > 0 && (
+        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">
+          Please check the highlighted required fields above: {Object.values(errors).join(' ')}
+        </div>
+      )}
 
       {submitError && (
         <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">

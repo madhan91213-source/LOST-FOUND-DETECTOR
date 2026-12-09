@@ -20,27 +20,27 @@ export function validateItemReport(values, type = 'lost') {
   if (!values.category) {
     errors.category = 'Please select an item category.';
   }
-  if (!values.description?.trim() || values.description.trim().length < 15) {
-    errors.description = 'Please provide at least 15 characters describing the item.';
+  if (!values.description?.trim() || values.description.trim().length < 10) {
+    errors.description = 'Please provide at least 10 characters describing the item.';
   }
   if (!values.color?.trim()) {
     errors.color = 'Please specify the primary colour.';
   }
-  if (!values.dateTime) {
+  if (!values.dateTime || Number.isNaN(new Date(values.dateTime).getTime())) {
     errors.dateTime = `Please select the ${type === 'lost' ? 'lost' : 'found'} date and time.`;
   }
   if (!values.location?.trim() || values.location.trim().length < 3) {
     errors.location = `Please enter the general ${type === 'lost' ? 'lost' : 'found'} location.`;
   }
-  if (type === 'lost' && (!values.distinguishingFeatures?.trim() || values.distinguishingFeatures.trim().length < 6)) {
+  if (type === 'lost' && (!values.distinguishingFeatures?.trim() || values.distinguishingFeatures.trim().length < 4)) {
     errors.distinguishingFeatures = 'Please note any distinguishing features to assist matching.';
   }
   if (type === 'found') {
     if (!values.condition) {
       errors.condition = 'Please select the item condition.';
     }
-    if (!values.privateDetails?.trim() || values.privateDetails.trim().length < 8) {
-      errors.privateDetails = 'Please enter private verification details (never shown publicly).';
+    if (!values.privateDetails?.trim() || values.privateDetails.trim().length < 4) {
+      errors.privateDetails = 'Please enter private verification details (at least 4 characters, never shown publicly).';
     }
   }
   return errors;

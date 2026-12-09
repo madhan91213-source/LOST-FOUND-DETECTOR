@@ -12,7 +12,7 @@ export function ReportFoundPage() {
           Share general details publicly while keeping unique verification clues confidential for safe ownership checks.
         </p>
       </div>
-      <ReportForm type="found" />
+      <ReportForm key="found" type="found" />
     </div>
   );
 }
