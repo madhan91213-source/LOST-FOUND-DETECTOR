@@ -122,8 +122,23 @@ export function AppDataProvider({ children }) {
         let reconciledMatches = [...(matchList || [])];
         let reconciledVerifications = [...(verList || [])];
 
-        // Auto-reconcile any missing matches between user's items and community items
-        const scanPool = isAdmin ? mergedItems : (ownList || []);
+        // Track any item IDs already completed/returned so they never re-match
+        const returnedItemIds = new Set(
+          mergedItems
+            .filter((i) => i.status === REPORT_STATUSES.RETURNED || i.status === REPORT_STATUSES.CLOSED)
+            .map((i) => i.id)
+        );
+        reconciledMatches.forEach((m) => {
+          if (m.verificationStatus === 'returned') {
+            if (m.lostItemId) returnedItemIds.add(m.lostItemId);
+            if (m.foundItemId) returnedItemIds.add(m.foundItemId);
+          }
+        });
+
+        // Auto-reconcile any missing matches only for non-returned items
+        const scanPool = (isAdmin ? mergedItems : (ownList || [])).filter(
+          (i) => !returnedItemIds.has(i.id)
+        );
         const missingDiscoveries = [];
         scanPool.forEach((ownItem) => {
           const found = runMultiAgentInvestigation(
@@ -413,7 +428,7 @@ export function AppDataProvider({ children }) {
           type: 'match_alert',
           title: `Multi-Agent Alert: ${discovered.length} Potential Match${discovered.length > 1 ? 'es' : ''} Found (${discovered[0].match.overallConfidence}%)`,
           message: `Our investigation agents found a candidate match for "${newItem.name}".`,
-          actionUrl: '/dashboard/matches',
+          actionUrl: `/dashboard/matches?match=${newMatches[0].id}`,
         });
       } else {
         addNotification({
@@ -801,9 +816,22 @@ export function AppDataProvider({ children }) {
   );
 
   const rescanMatches = useCallback(async () => {
-    const scanPool = isAdmin
+    const returnedIds = new Set(
+      items
+        .filter((i) => i.status === REPORT_STATUSES.RETURNED || i.status === REPORT_STATUSES.CLOSED)
+        .map((i) => i.id)
+    );
+    matches.forEach((m) => {
+      if (m.verificationStatus === 'returned') {
+        if (m.lostItemId) returnedIds.add(m.lostItemId);
+        if (m.foundItemId) returnedIds.add(m.foundItemId);
+      }
+    });
+
+    const scanPool = (isAdmin
       ? items
-      : items.filter((item) => item.reporterId === user?.id);
+      : items.filter((item) => item.reporterId === user?.id)
+    ).filter((item) => !returnedIds.has(item.id));
     const discoveries = [];
     scanPool.forEach((ownItem) => {
       const found = runMultiAgentInvestigation(
@@ -1000,9 +1028,33 @@ export function AppDataProvider({ children }) {
     [updateApprovalGate]
   );
 
+  const requestHandover = useCallback(
+    async (match) => {
+      if (!match) return;
+      setMatches((prev) =>
+        prev.map((m) =>
+          m.id === match.id ? { ...m, handoverRequested: true } : m
+        )
+      );
+      if (databaseService.isConnected) {
+        databaseService
+          .updateMatchFields(match.id, { handoverRequested: true })
+          .catch(() => {});
+      }
+      const lostItem = match.lostItem || items.find((i) => i.id === match.lostItemId);
+      addNotification({
+        type: 'recovery_update',
+        title: 'Handover Requested',
+        message: `You requested handover for "${lostItem?.name || 'your item'}". Waiting for the finder to mark Handovered.`,
+        actionUrl: `/dashboard/matches?match=${match.id}`,
+      });
+    },
+    [items, addNotification]
+  );
+
   const confirmMatchHandover = useCallback(
-    async (match, roleOverride) => {
-      if (!match) return { completed: false };
+    async (match, roleOverride, ownerDecision = true) => {
+      if (!match) return { completed: false, rejectedHandover: false };
       const now = new Date().toISOString();
       const foundItem = match.foundItem || items.find((i) => i.id === match.foundItemId);
       const lostItem = match.lostItem || items.find((i) => i.id === match.lostItemId);
@@ -1010,6 +1062,38 @@ export function AppDataProvider({ children }) {
       const isFinder = roleOverride
         ? roleOverride === 'finder'
         : Boolean(foundItem?.reporterId && foundItem.reporterId === user?.id);
+
+      // Owner clicked "Not Handovered": reset finderHandovered so neither completes
+      if (!isFinder && ownerDecision === false) {
+        setMatches((prev) =>
+          prev.map((m) =>
+            m.id === match.id
+              ? {
+                  ...m,
+                  verificationStatus: 'verified',
+                  finderHandovered: false,
+                  ownerHandovered: false,
+                }
+              : m
+          )
+        );
+        if (databaseService.isConnected) {
+          databaseService
+            .updateMatchFields(match.id, {
+              verificationStatus: 'verified',
+              finderHandovered: false,
+              ownerHandovered: false,
+            })
+            .catch(() => {});
+        }
+        addNotification({
+          type: 'verification_request',
+          title: 'Marked Not Handovered Yet',
+          message: `You indicated "${lostItem?.name || foundItem?.name || 'the item'}" has not been handed over yet. Finder has been notified.`,
+          actionUrl: `/dashboard/matches?match=${match.id}`,
+        });
+        return { completed: false, rejectedHandover: true };
+      }
 
       const nextOwnerHandovered = isFinder ? Boolean(match.ownerHandovered) : true;
       const nextFinderHandovered = isFinder ? true : Boolean(match.finderHandovered);
@@ -1081,21 +1165,21 @@ export function AppDataProvider({ children }) {
 
         addNotification({
           type: 'item_returned',
-          title: `Handover Completed: ${lostItem?.name || foundItem?.name || 'Recovered Item'}`,
+          title: `Status Completed: ${lostItem?.name || foundItem?.name || 'Recovered Item'}`,
           message:
-            'Both parties confirmed handover. Moved to Previous / Returned reports in My Reports.',
-          actionUrl: '/dashboard/my-reports',
+            'Both parties confirmed handover. Status is Completed and moved to Past / History.',
+          actionUrl: `/dashboard/matches?match=${match.id}`,
         });
       } else {
         addNotification({
           type: 'recovery_update',
-          title: 'Handover Confirmation Recorded',
-          message: `You confirmed handover for "${lostItem?.name || foundItem?.name || 'Matched item'}". Waiting for the other party to confirm.`,
-          actionUrl: '/dashboard/matches',
+          title: 'Marked Handovered — Waiting for Owner Confirmation',
+          message: `Waiting for the owner to confirm Handovered or Not Handovered for "${lostItem?.name || foundItem?.name || 'Matched item'}".`,
+          actionUrl: `/dashboard/matches?match=${match.id}`,
         });
       }
 
-      return { completed: bothCompleted };
+      return { completed: bothCompleted, rejectedHandover: false };
     },
     [items, recoveries, isAdmin, user?.id, addNotification]
   );
@@ -1126,6 +1210,7 @@ export function AppDataProvider({ children }) {
         rescanMatches,
         confirmOwnerMatch,
         approveMatchHandover,
+        requestHandover,
         confirmMatchHandover,
         completeMatchReturn,
         reviewVerification,
@@ -1159,6 +1244,7 @@ export function AppDataProvider({ children }) {
       rescanMatches,
       confirmOwnerMatch,
       approveMatchHandover,
+      requestHandover,
       confirmMatchHandover,
       completeMatchReturn,
       reviewVerification,

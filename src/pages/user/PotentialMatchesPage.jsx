@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CheckCircle2, History, Info, RefreshCw, Sparkles } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -23,17 +23,17 @@ export function PotentialMatchesPage() {
     rescanMatches,
     confirmOwnerMatch,
     approveMatchHandover,
+    requestHandover,
     confirmMatchHandover,
   } = useAppData();
 
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const [activeChatMatchId, setActiveChatMatchId] = useState(null);
   const [statusBanner, setStatusBanner] = useState('');
   const [rescanning, setRescanning] = useState(false);
-  const [viewTab, setViewTab] = useState('all');
+  const [viewTab, setViewTab] = useState('active');
 
-  const urlChatId = searchParams.get('chat');
-  const resolvedChatMatchId = activeChatMatchId || urlChatId;
+  const urlMatchId = searchParams.get('match');
 
   const { allMatches, activeMatches, historyMatches } = useMemo(() => {
     const all = matchingService.enrichMatchesWithItems(matches, items, {
@@ -58,20 +58,34 @@ export function PotentialMatchesPage() {
   }, [matchMessages]);
 
   const activeChatMatch = useMemo(
-    () => allMatches.find((m) => m.id === resolvedChatMatchId) || null,
-    [allMatches, resolvedChatMatchId]
+    () => allMatches.find((m) => m.id === activeChatMatchId) || null,
+    [allMatches, activeChatMatchId]
   );
+
+  const effectiveViewTab = useMemo(() => {
+    if (urlMatchId && viewTab === 'active') {
+      if (historyMatches.some((m) => m.id === urlMatchId)) return 'history';
+      if (activeMatches.some((m) => m.id === urlMatchId)) return 'active';
+    }
+    return viewTab;
+  }, [urlMatchId, viewTab, activeMatches, historyMatches]);
+
+  useEffect(() => {
+    if (!urlMatchId) return;
+    const timer = setTimeout(() => {
+      const el = document.getElementById(`match-${urlMatchId}`);
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 100);
+    return () => clearTimeout(timer);
+  }, [urlMatchId, effectiveViewTab, allMatches.length]);
 
   const closeChatModal = () => {
     setActiveChatMatchId(null);
-    if (urlChatId) {
-      setSearchParams({}, { replace: true });
-    }
   };
 
   const handleDismiss = (matchId) => {
     reviewMatch(matchId, 'dismissed');
-    if (resolvedChatMatchId === matchId) {
+    if (activeChatMatchId === matchId) {
       closeChatModal();
     }
     setStatusBanner('Match removed and moved to Past / History.');
@@ -108,15 +122,24 @@ export function PotentialMatchesPage() {
     }
   };
 
-  const handleConfirmHandover = async (match, role) => {
-    const result = await confirmMatchHandover(match, role);
-    if (result?.completed) {
+  const handleRequestHandover = async (match) => {
+    await requestHandover(match);
+    setStatusBanner('Handover requested! The finder has been notified.');
+  };
+
+  const handleConfirmHandover = async (match, role, ownerDecision = true) => {
+    const result = await confirmMatchHandover(match, role, ownerDecision);
+    if (result?.rejectedHandover) {
       setStatusBanner(
-        'Handover completed by both parties! Moved to Past / History and archived from Explore.'
+        'Marked as Not Handovered. Status stays open and the finder has been notified.'
+      );
+    } else if (result?.completed) {
+      setStatusBanner(
+        'Status is now Completed for both parties! Archived to Past / History and removed from active listings.'
       );
     } else {
       setStatusBanner(
-        'Your Handovered confirmation is saved. Waiting for the other party to confirm to complete recovery.'
+        'Marked Handovered! Waiting for the owner to confirm Handovered or Not Handovered.'
       );
     }
   };
@@ -162,16 +185,16 @@ export function PotentialMatchesPage() {
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="inline-flex rounded-xl border border-[#E5EAF0] bg-white p-0.5">
             {[
-              { id: 'all', label: `All (${allMatches.length})` },
               { id: 'active', label: `Active (${activeMatches.length})` },
               { id: 'history', label: `Past / History (${historyMatches.length})` },
+              { id: 'all', label: `All (${allMatches.length})` },
             ].map((tab) => (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => setViewTab(tab.id)}
                 className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  viewTab === tab.id ? 'bg-[#14243A] text-white' : 'text-[#64748B] hover:text-[#14243A]'
+                  effectiveViewTab === tab.id ? 'bg-[#14243A] text-white' : 'text-[#64748B] hover:text-[#14243A]'
                 }`}
               >
                 {tab.label}
@@ -196,7 +219,7 @@ export function PotentialMatchesPage() {
         <span>
           {isLiveDatabase ? (
             <>
-              <strong>Two-Gate Verification &amp; Live Chat:</strong> Lost owners chat with the finder and click <strong>Yes, It&apos;s Mine</strong>. Finders ask verification questions in chat and click <strong>Owner Verification (&check; / &times;)</strong>. When both pass, parallel <strong>Mark Handovered</strong> unlocks.
+              <strong>Two-Gate Verification &amp; Parallel Handover:</strong> Lost owners click <strong>Yes, It&apos;s Mine</strong> and finders pass <strong>Owner Verification (&check; / &times;)</strong>. Then lost owners can click <strong>Request Handover</strong>, finders click <strong>Handovered</strong>, and once the lost owner confirms <strong>Handovered</strong>, both sides reach <strong>Completed</strong>.
             </>
           ) : (
             <>
@@ -225,7 +248,7 @@ export function PotentialMatchesPage() {
         </div>
       )}
 
-      {viewTab !== 'history' && (
+      {effectiveViewTab !== 'history' && (
         <section className="space-y-4">
           <h2 className="text-sm font-bold uppercase tracking-wider text-[#64748B]">
             Active Matches ({activeMatches.length})
@@ -255,9 +278,11 @@ export function PotentialMatchesPage() {
                   match={match}
                   currentUserId={user?.id}
                   messageCount={messageCountByMatch.get(match.id) || 0}
+                  highlighted={match.id === urlMatchId}
                   onOpenChat={handleOpenChat}
                   onOwnerConfirm={handleOwnerConfirm}
                   onApproveHandover={handleApproveHandover}
+                  onRequestHandover={handleRequestHandover}
                   onConfirmHandover={handleConfirmHandover}
                   onDismiss={handleDismiss}
                 />
@@ -267,7 +292,7 @@ export function PotentialMatchesPage() {
         </section>
       )}
 
-      {(viewTab === 'history' || (viewTab === 'all' && historyMatches.length > 0)) && (
+      {(effectiveViewTab === 'history' || (effectiveViewTab === 'all' && historyMatches.length > 0)) && (
         <section className="space-y-4 pt-2">
           <div className="flex items-center gap-2">
             <History className="h-4 w-4 text-[#64748B]" aria-hidden="true" />
@@ -290,6 +315,7 @@ export function PotentialMatchesPage() {
                   match={match}
                   currentUserId={user?.id}
                   messageCount={messageCountByMatch.get(match.id) || 0}
+                  highlighted={match.id === urlMatchId}
                   onOpenChat={handleOpenChat}
                   readOnlyHistory
                 />
@@ -306,6 +332,7 @@ export function PotentialMatchesPage() {
         onDismissMatch={handleDismiss}
         onOwnerConfirm={handleOwnerConfirm}
         onApproveHandover={handleApproveHandover}
+        onRequestHandover={handleRequestHandover}
         onConfirmHandover={handleConfirmHandover}
       />
     </div>

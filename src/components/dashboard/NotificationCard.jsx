@@ -57,7 +57,7 @@ export function NotificationCard({ notification, onMarkRead }) {
             onClick={() => !notification.read && onMarkRead?.(notification.id)}
             className="rounded-lg bg-[#14243A] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0B1728]"
           >
-            {notification.type === 'chat_message' ? 'Open Chat' : 'View'}
+            {notification.actionUrl.includes('/dashboard/matches') ? 'View Match' : 'View'}
           </Link>
         )}
       </div>

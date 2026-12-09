@@ -40,6 +40,7 @@ function mapDbMatch(row) {
     verificationStatus: row.verification_status,
     ownerConfirmed: Boolean(row.owner_confirmed),
     finderVerified: Boolean(row.finder_verified),
+    handoverRequested: Boolean(row.handover_requested),
     ownerHandovered: Boolean(row.owner_handovered),
     finderHandovered: Boolean(row.finder_handovered),
     aiSummary: row.ai_summary,
@@ -203,6 +204,7 @@ export const databaseService = {
     if (fields.verificationStatus !== undefined) payload.verification_status = fields.verificationStatus;
     if (fields.ownerConfirmed !== undefined) payload.owner_confirmed = fields.ownerConfirmed;
     if (fields.finderVerified !== undefined) payload.finder_verified = fields.finderVerified;
+    if (fields.handoverRequested !== undefined) payload.handover_requested = fields.handoverRequested;
     if (fields.ownerHandovered !== undefined) payload.owner_handovered = fields.ownerHandovered;
     if (fields.finderHandovered !== undefined) payload.finder_handovered = fields.finderHandovered;
     if (Object.keys(payload).length === 0) return null;
@@ -219,6 +221,7 @@ export const databaseService = {
       if (
         (msg.includes('owner_confirmed') ||
           msg.includes('finder_verified') ||
+          msg.includes('handover_requested') ||
           msg.includes('owner_handovered') ||
           msg.includes('finder_handovered')) &&
         payload.verification_status

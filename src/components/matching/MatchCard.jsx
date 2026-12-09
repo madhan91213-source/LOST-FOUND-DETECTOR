@@ -39,11 +39,13 @@ export function MatchCard({
   onOpenChat,
   onOwnerConfirm,
   onApproveHandover,
+  onRequestHandover,
   onConfirmHandover,
   onDismiss,
   showAdminActions = false,
   onApproveMatch,
   readOnlyHistory = false,
+  highlighted = false,
 }) {
   const { lostItem, foundItem } = match;
   const [confirmingRemove, setConfirmingRemove] = useState(false);
@@ -77,9 +79,21 @@ export function MatchCard({
       : 'Chat with Finder';
 
   return (
-    <article className="rounded-2xl border border-[#E5EAF0] bg-white p-5 shadow-xs transition-shadow hover:shadow-md">
+    <article
+      id={`match-${match.id}`}
+      className={`rounded-2xl border bg-white p-5 shadow-xs transition-all hover:shadow-md ${
+        highlighted
+          ? 'border-[#0E9F6E] ring-2 ring-[#0E9F6E]/30'
+          : 'border-[#E5EAF0]'
+      }`}
+    >
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5EAF0] pb-4">
         <div className="flex flex-wrap items-center gap-2.5">
+          {highlighted && (
+            <span className="rounded-full bg-[#0E9F6E] px-2.5 py-0.5 text-[11px] font-bold text-white">
+              Selected Match
+            </span>
+          )}
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#14243A] px-3 py-1 text-xs font-bold text-white">
             <Sparkles className="h-3.5 w-3.5 text-[#0E9F6E]" aria-hidden="true" />
             {match.overallConfidence}% Match Confidence
@@ -256,7 +270,7 @@ export function MatchCard({
               ownerConfirmed ? (
                 <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#A7E8CE] bg-[#DDF7EC]/60 px-3.5 py-2 text-xs font-semibold text-[#0B6E4F]">
                   <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                  Yes, It&apos;s Mine {!finderVerified ? '(Waiting for Finder Verification)' : '✓'}
+                  Claim Confirmed {!finderVerified ? '(Waiting for Finder Verification)' : ''}
                 </span>
               ) : (
                 onOwnerConfirm && (
@@ -277,7 +291,7 @@ export function MatchCard({
               finderVerified ? (
                 <span className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-800">
                   <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                  Owner Verified &check; {!ownerConfirmed ? "(Waiting for Owner's \"Yes, It's Mine\")" : ''}
+                  Owner Verified &check; {!ownerConfirmed ? '(Waiting for Owner Confirmation)' : ''}
                 </span>
               ) : (
                 <div
@@ -318,50 +332,76 @@ export function MatchCard({
 
             {isVerifiedHandover && onConfirmHandover && (
               <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#A7E8CE] bg-[#DDF7EC]/45 px-3 py-2">
-                <div className="flex items-center gap-2 text-[11px] font-semibold text-[#14243A]">
-                  <span>Handover Status:</span>
-                  <span className={finderDone ? 'text-[#0E9F6E]' : 'text-[#64748B]'}>
-                    Finder {finderDone ? '✓' : 'Pending'}
+                {match.handoverRequested && isFinder && !finderDone && (
+                  <span className="rounded-lg bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-900">
+                    Owner Requested Handover
                   </span>
-                  <span aria-hidden="true">&middot;</span>
-                  <span className={ownerDone ? 'text-[#0E9F6E]' : 'text-[#64748B]'}>
-                    Owner {ownerDone ? '✓' : 'Pending'}
-                  </span>
-                </div>
+                )}
 
                 {isFinder && (
                   finderDone ? (
                     <span className="inline-flex items-center gap-1 rounded-lg border border-[#A7E8CE] bg-white px-2.5 py-1 text-xs font-semibold text-[#0B6E4F]">
                       <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                      Finder Handovered
+                      Handovered (Waiting for Owner)
                     </span>
                   ) : (
                     <button
                       type="button"
-                      onClick={() => onConfirmHandover(match, 'finder')}
+                      onClick={() => onConfirmHandover(match, 'finder', true)}
                       className="inline-flex items-center gap-1.5 rounded-lg bg-[#0E9F6E] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#0B875D]"
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      {isLostOwner ? 'Mark Handovered (Finder)' : 'Mark Handovered'}
+                      Handovered
                     </button>
                   )
                 )}
 
                 {(!isFinder || isLostOwner) && (
-                  ownerDone ? (
+                  !finderDone ? (
+                    match.handoverRequested ? (
+                      <span className="inline-flex items-center gap-1 rounded-lg border border-[#A7E8CE] bg-white px-2.5 py-1 text-xs font-semibold text-[#0B6E4F]">
+                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                        Handover Requested (Waiting for Finder)
+                      </span>
+                    ) : (
+                      onRequestHandover && (
+                        <button
+                          type="button"
+                          onClick={() => onRequestHandover(match)}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#14243A] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#0B1728]"
+                        >
+                          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                          Request Handover
+                        </button>
+                      )
+                    )
+                  ) : ownerDone ? (
                     <span className="inline-flex items-center gap-1 rounded-lg border border-[#A7E8CE] bg-white px-2.5 py-1 text-xs font-semibold text-[#0B6E4F]">
                       <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                      Owner Handovered
+                      Completed
                     </span>
                   ) : (
-                    <button
-                      type="button"
-                      onClick={() => onConfirmHandover(match, 'owner')}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#0E9F6E] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#0B875D]"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      {isFinder ? 'Mark Handovered (Owner)' : 'Mark Handovered'}
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-semibold text-[#14243A]">
+                        Did you receive it?
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onConfirmHandover(match, 'owner', true)}
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#0E9F6E] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#0B875D]"
+                      >
+                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                        Handovered
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onConfirmHandover(match, 'owner', false)}
+                        className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-rose-700"
+                      >
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        Not Handovered
+                      </button>
+                    </div>
                   )
                 )}
 

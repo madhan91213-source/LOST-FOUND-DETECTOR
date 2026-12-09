@@ -138,6 +138,17 @@ describe('Multi-Agent Investigation Workflow', () => {
       item.type === 'found' ? { ...item, status: 'returned' } : item
     );
     expect(runMultiAgentInvestigation(newLost, returnedCatalog)).toHaveLength(0);
+    expect(runMultiAgentInvestigation({ ...newLost, status: 'returned' }, INITIAL_ITEMS)).toHaveLength(0);
+    expect(
+      runMultiAgentInvestigation(newLost, INITIAL_ITEMS, [
+        {
+          id: 'match-ret-lock',
+          lostItemId: newLost.id,
+          foundItemId: INITIAL_ITEMS[1].id,
+          verificationStatus: 'returned',
+        },
+      ])
+    ).toHaveLength(0);
 
     const activeView = matchingService.enrichMatchesWithItems(
       [

@@ -99,6 +99,7 @@ create table if not exists public.matches (
   verification_status text not null default 'not_started',
   owner_confirmed boolean not null default false,
   finder_verified boolean not null default false,
+  handover_requested boolean not null default false,
   owner_handovered boolean not null default false,
   finder_handovered boolean not null default false,
   ai_summary text,
@@ -109,6 +110,7 @@ create table if not exists public.matches (
 
 alter table public.matches add column if not exists owner_confirmed boolean not null default false;
 alter table public.matches add column if not exists finder_verified boolean not null default false;
+alter table public.matches add column if not exists handover_requested boolean not null default false;
 alter table public.matches add column if not exists owner_handovered boolean not null default false;
 alter table public.matches add column if not exists finder_handovered boolean not null default false;
 
@@ -470,7 +472,7 @@ begin
       'chat_message',
       'New Message from ' || coalesce(new.sender_name, 'Member'),
       v_item_name || ': ' || left(new.body, 140),
-      '/dashboard/matches?chat=' || new.match_id::text,
+      '/dashboard/matches?match=' || new.match_id::text,
       false
     );
   end if;
@@ -549,8 +551,8 @@ begin
         v_lost_reporter,
         'match_alert',
         'Potential Match Found (' || new.overall_confidence || '%)',
-        'A found report may match "' || v_item_name || '". Open chat to confirm.',
-        '/dashboard/matches?chat=' || new.id::text,
+        'A found report may match "' || v_item_name || '". Open Potential Matches to review.',
+        '/dashboard/matches?match=' || new.id::text,
         false
       );
     end if;
@@ -562,8 +564,8 @@ begin
         v_found_reporter,
         'match_alert',
         'Potential Match Found (' || new.overall_confidence || '%)',
-        'A lost report matched "' || v_item_name || '".',
-        '/dashboard/matches?chat=' || new.id::text,
+        'A lost report matched "' || v_item_name || '". Open Potential Matches to review.',
+        '/dashboard/matches?match=' || new.id::text,
         false
       );
     end if;
@@ -579,7 +581,7 @@ begin
         'verification_request',
         'Owner Confirmed "Yes, It''s Mine"',
         'Lost owner confirmed "' || v_item_name || '". Complete Owner Verification (✓ / ✕) after chatting.',
-        '/dashboard/matches',
+        '/dashboard/matches?match=' || new.id::text,
         false
       );
     end if;
@@ -593,8 +595,8 @@ begin
         v_lost_reporter,
         'verification_request',
         'Finder Passed Owner Verification',
-        'Finder verified your answers for "' || v_item_name || '". Click "Yes, It''s Mine" in Potential Matches to proceed to handover.',
-        '/dashboard/matches',
+        'Finder verified your answers for "' || v_item_name || '". Click "Yes, It''s Mine" in Potential Matches to proceed.',
+        '/dashboard/matches?match=' || new.id::text,
         false
       );
     end if;
@@ -610,9 +612,9 @@ begin
         values (
           v_lost_reporter,
           'ownership_confirmed',
-          'Verified — Proceed to Handover',
-          'Both Owner ("Yes, It''s Mine") and Finder Verification are complete for "' || v_item_name || '". Mark Handovered once exchanged.',
-          '/dashboard/matches',
+          'Verified — Request Handover',
+          'Both Owner and Finder verified "' || v_item_name || '". Click Request Handover in Potential Matches.',
+          '/dashboard/matches?match=' || new.id::text,
           false
         );
       end if;
@@ -622,26 +624,27 @@ begin
         values (
           v_found_reporter,
           'ownership_confirmed',
-          'Verified — Proceed to Handover',
-          'Both sides confirmed for "' || v_item_name || '". Mark Handovered once exchanged.',
-          '/dashboard/matches',
+          'Verified — Ready to Handover',
+          'Both sides verified "' || v_item_name || '". Click Handovered once you pass the item.',
+          '/dashboard/matches?match=' || new.id::text,
           false
         );
       end if;
     end if;
 
-    if (old.owner_handovered is distinct from new.owner_handovered)
-       and new.owner_handovered = true
-       and new.verification_status <> 'returned'
+    if (old.handover_requested is distinct from new.handover_requested)
+       and new.handover_requested = true
+       and new.verification_status = 'verified'
+       and new.finder_handovered = false
        and v_found_reporter is not null
        and v_found_reporter is distinct from v_lost_reporter then
       insert into public.notifications (user_id, type, title, message, action_url, read)
       values (
         v_found_reporter,
         'recovery_update',
-        'Owner Confirmed Handover',
-        'Owner confirmed receiving "' || v_item_name || '". Confirm Handovered on your side to complete.',
-        '/dashboard/matches',
+        'Handover Requested for ' || v_item_name,
+        'The lost item owner requested handover. Click Handovered once you hand over the item.',
+        '/dashboard/matches?match=' || new.id::text,
         false
       );
     end if;
@@ -654,9 +657,25 @@ begin
       values (
         v_lost_reporter,
         'recovery_update',
-        'Finder Marked Handovered',
-        'Finder marked "' || v_item_name || '" as handovered. Please confirm on your side to complete.',
-        '/dashboard/matches',
+        'Finder Marked Handovered: ' || v_item_name,
+        'Confirm Handovered or Not Handovered in Potential Matches to complete or update status.',
+        '/dashboard/matches?match=' || new.id::text,
+        false
+      );
+    end if;
+
+    if (old.finder_handovered is distinct from new.finder_handovered)
+       and new.finder_handovered = false
+       and new.verification_status = 'verified'
+       and v_found_reporter is not null
+       and v_found_reporter is distinct from v_lost_reporter then
+      insert into public.notifications (user_id, type, title, message, action_url, read)
+      values (
+        v_found_reporter,
+        'verification_request',
+        'Owner Marked Not Handovered Yet',
+        'Lost owner reported "' || v_item_name || '" as Not Handovered yet. Coordinate handover again in chat.',
+        '/dashboard/matches?match=' || new.id::text,
         false
       );
     end if;
@@ -675,9 +694,9 @@ begin
         values (
           v_lost_reporter,
           'item_returned',
-          'Handover Completed: ' || v_item_name,
-          'Both parties confirmed handover. The item is now archived in My Reports.',
-          '/dashboard/recovery',
+          'Status Completed: ' || v_item_name,
+          'Handover confirmed by both parties. Status is now Completed and archived in Past / History.',
+          '/dashboard/matches?match=' || new.id::text,
           false
         );
       end if;
@@ -687,9 +706,9 @@ begin
         values (
           v_found_reporter,
           'item_returned',
-          'Handover Completed: ' || v_item_name,
-          'Both parties confirmed handover. The item is now archived in My Reports.',
-          '/dashboard/recovery',
+          'Status Completed: ' || v_item_name,
+          'Handover confirmed by both parties. Status is now Completed and archived in Past / History.',
+          '/dashboard/matches?match=' || new.id::text,
           false
         );
       end if;

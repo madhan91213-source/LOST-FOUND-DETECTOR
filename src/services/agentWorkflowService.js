@@ -160,6 +160,21 @@ export function buildVerificationQuestions(foundItem) {
  * Orchestrates all 4 agents for a newly submitted Lost or Found report against opposite-type items.
  */
 export function runMultiAgentInvestigation(newItem, allItems, existingMatches = []) {
+  if (!newItem || newItem.status === 'returned' || newItem.status === 'closed') {
+    return [];
+  }
+
+  const returnedItemIds = new Set();
+  (existingMatches || []).forEach((m) => {
+    if (m.verificationStatus === 'returned') {
+      if (m.lostItemId) returnedItemIds.add(m.lostItemId);
+      if (m.foundItemId) returnedItemIds.add(m.foundItemId);
+    }
+  });
+  if (returnedItemIds.has(newItem.id)) {
+    return [];
+  }
+
   const targetType =
     newItem.type === REPORT_TYPES.LOST ? REPORT_TYPES.FOUND : REPORT_TYPES.LOST;
 
@@ -172,7 +187,8 @@ export function runMultiAgentInvestigation(newItem, allItems, existingMatches = 
       candidate.id !== newItem.id &&
       candidate.type === targetType &&
       candidate.status !== 'returned' &&
-      candidate.status !== 'closed'
+      candidate.status !== 'closed' &&
+      !returnedItemIds.has(candidate.id)
   );
 
   const discoveredMatches = [];

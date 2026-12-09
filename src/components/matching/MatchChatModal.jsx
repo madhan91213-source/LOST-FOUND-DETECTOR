@@ -14,6 +14,7 @@ export function MatchChatModal({
   onDismissMatch,
   onOwnerConfirm,
   onApproveHandover,
+  onRequestHandover,
   onConfirmHandover,
 }) {
   const { user } = useAuth();
@@ -330,7 +331,7 @@ export function MatchChatModal({
             (ownerConfirmed ? (
               <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#A7E8CE] bg-[#DDF7EC]/60 px-3.5 py-2 text-xs font-semibold text-[#0B6E4F]">
                 <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                Yes, It&apos;s Mine Confirmed {!finderVerified ? '(Waiting for Finder)' : '✓'}
+                Claim Confirmed {!finderVerified ? '(Waiting for Finder)' : ''}
               </span>
             ) : (
               onOwnerConfirm && (
@@ -342,7 +343,7 @@ export function MatchChatModal({
                   className="inline-flex items-center gap-1.5 rounded-xl bg-[#0E9F6E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0B875D]"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  Yes, It&apos;s Mine
+                  Confirm Ownership
                 </button>
               )
             ))}
@@ -353,7 +354,7 @@ export function MatchChatModal({
             (finderVerified ? (
               <span className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-800">
                 <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                Owner Verified &check; {!ownerConfirmed ? "(Waiting for Owner's \"Yes, It's Mine\")" : ''}
+                Owner Verified &check; {!ownerConfirmed ? '(Waiting for Owner Confirmation)' : ''}
               </span>
             ) : (
               <div
@@ -405,32 +406,60 @@ export function MatchChatModal({
                   <button
                     type="button"
                     onClick={() => {
-                      onConfirmHandover(match, 'finder');
+                      onConfirmHandover(match, 'finder', true);
                       onClose?.();
                     }}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-[#0E9F6E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0B875D]"
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    Mark Handovered
+                    Handovered
                   </button>
                 )
-              ) : match.ownerHandovered ? (
-                <span className="inline-flex items-center gap-1 rounded-xl border border-[#A7E8CE] bg-[#DDF7EC]/60 px-3 py-1.5 text-xs font-semibold text-[#0B6E4F]">
-                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                  Handovered (Waiting for Finder)
-                </span>
+              ) : !match.finderHandovered ? (
+                match.handoverRequested ? (
+                  <span className="inline-flex items-center gap-1 rounded-xl border border-[#A7E8CE] bg-[#DDF7EC]/60 px-3 py-1.5 text-xs font-semibold text-[#0B6E4F]">
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    Handover Requested (Waiting for Finder)
+                  </span>
+                ) : (
+                  onRequestHandover && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onRequestHandover(match);
+                        onClose?.();
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#14243A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0B1728]"
+                    >
+                      Request Handover
+                    </button>
+                  )
+                )
               ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onConfirmHandover(match, 'owner');
-                    onClose?.();
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#0E9F6E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0B875D]"
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  Mark Handovered
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onConfirmHandover(match, 'owner', true);
+                      onClose?.();
+                    }}
+                    className="inline-flex items-center gap-1 rounded-xl bg-[#0E9F6E] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#0B875D]"
+                  >
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    Handovered
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onConfirmHandover(match, 'owner', false);
+                      onClose?.();
+                    }}
+                    className="inline-flex items-center gap-1 rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-rose-700"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    Not Handovered
+                  </button>
+                </div>
               )}
             </div>
           )}
