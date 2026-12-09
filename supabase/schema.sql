@@ -295,7 +295,14 @@ create policy "Authenticated users read recoveries and admins manage"
     public.is_admin()
     or exists (
       select 1 from public.items i
-      where i.id = item_id and i.reporter_id = auth.uid()
+      where i.id = item_id and i.reporter_id = (select auth.uid())
+    )
+    or exists (
+      select 1
+      from public.matches m
+      join public.items i on (i.id = m.lost_item_id or i.id = m.found_item_id)
+      where (m.lost_item_id = item_id or m.found_item_id = item_id)
+        and i.reporter_id = (select auth.uid())
     )
   );
 
@@ -303,7 +310,34 @@ drop policy if exists "Admins manage recoveries" on public.recoveries;
 create policy "Admins manage recoveries"
   on public.recoveries for all
   to authenticated
-  using (public.is_admin());
+  using (
+    public.is_admin()
+    or exists (
+      select 1 from public.items i
+      where i.id = item_id and i.reporter_id = (select auth.uid())
+    )
+    or exists (
+      select 1
+      from public.matches m
+      join public.items i on (i.id = m.lost_item_id or i.id = m.found_item_id)
+      where (m.lost_item_id = item_id or m.found_item_id = item_id)
+        and i.reporter_id = (select auth.uid())
+    )
+  )
+  with check (
+    public.is_admin()
+    or exists (
+      select 1 from public.items i
+      where i.id = item_id and i.reporter_id = (select auth.uid())
+    )
+    or exists (
+      select 1
+      from public.matches m
+      join public.items i on (i.id = m.lost_item_id or i.id = m.found_item_id)
+      where (m.lost_item_id = item_id or m.found_item_id = item_id)
+        and i.reporter_id = (select auth.uid())
+    )
+  );
 
 -- Notifications RLS
 drop policy if exists "Users read own notifications" on public.notifications;

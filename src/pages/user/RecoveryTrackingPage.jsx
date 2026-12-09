@@ -28,10 +28,26 @@ function statusToStage(status) {
   }
 }
 
+function matchStatusToStage(verificationStatus) {
+  switch (verificationStatus) {
+    case 'owner_confirmed':
+    case 'pending_review':
+      return 3;
+    case 'verified':
+      return 4;
+    case 'returned':
+      return 5;
+    case 'not_started':
+      return 2;
+    default:
+      return 1;
+  }
+}
+
 export function RecoveryTrackingPage() {
   useDocumentTitle('Recovery Tracking');
   const { user } = useAuth();
-  const { items, recoveries } = useAppData();
+  const { items, matches, recoveries } = useAppData();
 
   const trackedCases = useMemo(() => {
     const myItems = items.filter((item) => item.reporterId === user?.id);
@@ -39,9 +55,19 @@ export function RecoveryTrackingPage() {
 
     return myItems.map((item) => {
       const linkedRecovery = recoveryByItemId.get(item.id);
-      const derivedStage = linkedRecovery
-        ? linkedRecovery.currentStage
-        : statusToStage(item.status);
+      const linkedMatch = matches.find(
+        (m) =>
+          m.verificationStatus !== 'dismissed' &&
+          (m.lostItemId === item.id || m.foundItemId === item.id)
+      );
+      const matchStage = linkedMatch
+        ? matchStatusToStage(linkedMatch.verificationStatus)
+        : 1;
+      const derivedStage = Math.max(
+        statusToStage(item.status),
+        linkedRecovery?.currentStage || 1,
+        matchStage
+      );
 
       return {
         id: item.id,
@@ -58,7 +84,7 @@ export function RecoveryTrackingPage() {
         },
       };
     });
-  }, [items, recoveries, user?.id]);
+  }, [items, matches, recoveries, user?.id]);
 
   return (
     <div className="space-y-6">

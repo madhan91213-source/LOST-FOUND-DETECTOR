@@ -141,16 +141,35 @@ export function AppDataProvider({ children }) {
         // Keep user item statuses synchronized with actual active matches
         mergedItems = mergedItems.map((item) => {
           if (item.reporterId !== user.id) return item;
-          const hasActiveMatch = reconciledMatches.some(
+          const itemMatches = reconciledMatches.filter(
             (m) =>
               m.verificationStatus !== 'dismissed' &&
               (m.lostItemId === item.id || m.foundItemId === item.id)
           );
-          if (hasActiveMatch && item.status === REPORT_STATUSES.OPEN) {
+          if (itemMatches.some((m) => m.verificationStatus === 'returned')) {
+            if (item.status !== REPORT_STATUSES.RETURNED) {
+              databaseService.updateItemStatus(item.id, REPORT_STATUSES.RETURNED).catch(() => {});
+              return { ...item, status: REPORT_STATUSES.RETURNED };
+            }
+            return item;
+          }
+          if (itemMatches.some((m) => m.verificationStatus === 'verified')) {
+            if (
+              item.status !== REPORT_STATUSES.HANDOVER_APPROVED &&
+              item.status !== REPORT_STATUSES.RETURNED
+            ) {
+              databaseService
+                .updateItemStatus(item.id, REPORT_STATUSES.HANDOVER_APPROVED)
+                .catch(() => {});
+              return { ...item, status: REPORT_STATUSES.HANDOVER_APPROVED };
+            }
+            return item;
+          }
+          if (itemMatches.length > 0 && item.status === REPORT_STATUSES.OPEN) {
             databaseService.updateItemStatus(item.id, REPORT_STATUSES.MATCH_FOUND).catch(() => {});
             return { ...item, status: REPORT_STATUSES.MATCH_FOUND };
           }
-          if (!hasActiveMatch && item.status === REPORT_STATUSES.MATCH_FOUND) {
+          if (itemMatches.length === 0 && item.status === REPORT_STATUSES.MATCH_FOUND) {
             databaseService.updateItemStatus(item.id, REPORT_STATUSES.OPEN).catch(() => {});
             return { ...item, status: REPORT_STATUSES.OPEN };
           }
@@ -737,6 +756,151 @@ export function AppDataProvider({ children }) {
     return discoveries.length;
   }, [isAdmin, items, matches, user?.id]);
 
+  const approveMatchHandover = useCallback(
+    async (match) => {
+      if (!match) return;
+      const now = new Date().toISOString();
+
+      setMatches((prev) =>
+        prev.map((m) =>
+          m.id === match.id ? { ...m, verificationStatus: 'verified' } : m
+        )
+      );
+      if (databaseService.isConnected) {
+        databaseService.updateMatchStatus(match.id, 'verified').catch(() => {});
+      }
+
+      [match.lostItemId, match.foundItemId].filter(Boolean).forEach((itemId) => {
+        const target = items.find((i) => i.id === itemId);
+        if (target && target.status !== REPORT_STATUSES.RETURNED) {
+          setItems((prev) =>
+            prev.map((i) =>
+              i.id === itemId ? { ...i, status: REPORT_STATUSES.HANDOVER_APPROVED } : i
+            )
+          );
+          if (databaseService.isConnected && (isAdmin || target.reporterId === user?.id)) {
+            databaseService
+              .updateItemStatus(itemId, REPORT_STATUSES.HANDOVER_APPROVED)
+              .catch(() => {});
+          }
+        }
+      });
+
+      const lostItem = match.lostItem || items.find((i) => i.id === match.lostItemId);
+      const foundItem = match.foundItem || items.find((i) => i.id === match.foundItemId);
+      const targetItemId = foundItem?.id || lostItem?.id;
+
+      if (targetItemId) {
+        const newRecovery = {
+          id: `rec-${Date.now()}`,
+          itemId: targetItemId,
+          itemName: lostItem?.name || foundItem?.name || 'Matched Item',
+          claimantName: lostItem?.reporterName || 'Verified Owner',
+          finderName: foundItem?.reporterName || user?.fullName || 'Verified Finder',
+          currentStage: 4,
+          handoverLocation: foundItem?.location || lostItem?.location || 'Coordinated Handover Point',
+          scheduledAt: new Date(Date.now() + 86400000).toISOString(),
+          updatedAt: now,
+          stageDates: {
+            reported: lostItem?.createdAt || foundItem?.createdAt || now,
+            match_found: match.createdAt || now,
+            verification: now,
+            handover: now,
+            returned: null,
+          },
+        };
+
+        setRecoveries((prev) => {
+          const exists = prev.some(
+            (r) => r.itemId === match.lostItemId || r.itemId === match.foundItemId
+          );
+          return exists ? prev : [newRecovery, ...prev];
+        });
+
+        if (databaseService.isConnected) {
+          databaseService.createRecovery(newRecovery).then((saved) => {
+            if (saved) {
+              setRecoveries((prev) =>
+                prev.map((r) => (r.id === newRecovery.id ? saved : r))
+              );
+            }
+          });
+        }
+      }
+
+      addNotification({
+        type: 'ownership_confirmed',
+        title: 'Owner Verified via Chat — Handover Approved',
+        message: `"${lostItem?.name || foundItem?.name || 'Matched item'}" is approved for safe handover. Coordinate pickup in Recovery Tracking.`,
+        actionUrl: '/dashboard/recovery',
+      });
+    },
+    [items, isAdmin, user?.id, user?.fullName, addNotification]
+  );
+
+  const completeMatchReturn = useCallback(
+    async (match) => {
+      if (!match) return;
+      const now = new Date().toISOString();
+
+      setMatches((prev) =>
+        prev.map((m) =>
+          m.id === match.id ? { ...m, verificationStatus: 'returned' } : m
+        )
+      );
+      if (databaseService.isConnected) {
+        databaseService.updateMatchStatus(match.id, 'returned').catch(() => {});
+      }
+
+      [match.lostItemId, match.foundItemId].filter(Boolean).forEach((itemId) => {
+        const target = items.find((i) => i.id === itemId);
+        if (target) {
+          setItems((prev) =>
+            prev.map((i) =>
+              i.id === itemId ? { ...i, status: REPORT_STATUSES.RETURNED } : i
+            )
+          );
+          if (databaseService.isConnected && (isAdmin || target.reporterId === user?.id)) {
+            databaseService
+              .updateItemStatus(itemId, REPORT_STATUSES.RETURNED)
+              .catch(() => {});
+          }
+        }
+      });
+
+      const matchingRec = recoveries.find(
+        (r) => r.itemId === match.lostItemId || r.itemId === match.foundItemId
+      );
+      if (matchingRec) {
+        const nextStageDates = { ...matchingRec.stageDates, returned: now };
+        setRecoveries((prev) =>
+          prev.map((rec) =>
+            rec.id === matchingRec.id
+              ? { ...rec, currentStage: 5, updatedAt: now, stageDates: nextStageDates }
+              : rec
+          )
+        );
+        if (databaseService.isConnected) {
+          databaseService
+            .updateRecovery(matchingRec.id, {
+              currentStage: 5,
+              stageDates: nextStageDates,
+              updatedAt: now,
+            })
+            .catch(() => {});
+        }
+      }
+
+      addNotification({
+        type: 'item_returned',
+        title: `Item Returned: ${match.lostItem?.name || match.foundItem?.name || 'Recovered Item'}`,
+        message: 'Handover confirmed and recovery completed successfully.',
+        actionUrl: '/dashboard/recovery',
+      });
+    },
+    [items, recoveries, isAdmin, user?.id, addNotification]
+  );
+
   const value = useMemo(
     () => {
       const hideLiveUnauth = databaseService.isConnected && !user?.id;
@@ -759,6 +923,8 @@ export function AppDataProvider({ children }) {
         sendMatchMessage,
         startVerificationForMatch,
         rescanMatches,
+        approveMatchHandover,
+        completeMatchReturn,
         reviewVerification,
         advanceRecoveryStage,
         markNotificationRead,
@@ -787,6 +953,8 @@ export function AppDataProvider({ children }) {
       sendMatchMessage,
       startVerificationForMatch,
       rescanMatches,
+      approveMatchHandover,
+      completeMatchReturn,
       reviewVerification,
       advanceRecoveryStage,
       markNotificationRead,

@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowRight, MessageSquare, Send, ShieldCheck, Trash2 } from 'lucide-react';
+import { CheckCircle2, MessageSquare, Send, ShieldCheck, Trash2 } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { StatusBadge } from '../common/StatusBadge';
 import { useAuth } from '../../context/AuthContext';
@@ -12,8 +11,9 @@ export function MatchChatModal({
   open,
   onClose,
   match,
-  verificationId,
   onDismissMatch,
+  onApproveHandover,
+  onCompleteReturn,
 }) {
   const { user } = useAuth();
   const {
@@ -47,12 +47,13 @@ export function MatchChatModal({
 
   const starterPrompts = isFinder
     ? [
-        `Hi! I submitted the found report for "${match?.foundItem?.name}". Share a unique detail so we can confirm ownership.`,
-        'Where and when would be safe to verify and hand over the item?',
+        `Hi! Before proceeding, can you share a unique mark, wallpaper, sticker, or detail inside "${match?.foundItem?.name}"?`,
+        'Could you confirm the exact brand/model or one accessory kept with this item?',
+        'Where and around what time did you last have it?',
       ]
     : [
-        `Hi ${counterpartyName}, I believe "${match?.foundItem?.name}" is my lost item! Can we verify a few details?`,
-        'Thank you for reporting this found item. Is it currently kept with you or a campus/station desk?',
+        `Hi ${counterpartyName}, I believe "${match?.foundItem?.name}" is my lost item! Ask me any verification question you need.`,
+        'Thank you for reporting this found item. Where can I verify and collect it safely?',
       ];
 
   useEffect(() => {
@@ -158,8 +159,15 @@ export function MatchChatModal({
         <div className="flex items-start gap-2.5 rounded-xl border border-[#A7E8CE] bg-[#DDF7EC]/45 px-3.5 py-2.5 text-xs text-[#0B6E4F]">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>
-            Moderated platform chat keeps personal phone numbers and emails private. Confirm details here, then complete{' '}
-            <strong>Ownership Verification</strong> before handover.
+            {isFinder ? (
+              <>
+                <strong>Finder Verification Chat:</strong> Ask the claimant specific questions about hidden marks, contents, or details here. If their answers seem genuine, click <strong>Genuine — Proceed to Handover</strong>; if not, remove the match.
+              </>
+            ) : (
+              <>
+                Moderated platform chat keeps personal phone numbers and emails private. Answer the finder&apos;s verification questions here so they can approve handover.
+              </>
+            )}
           </span>
         </div>
 
@@ -268,7 +276,7 @@ export function MatchChatModal({
 
         {/* Footer quick actions */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5EAF0] pt-3">
-          {onDismissMatch ? (
+          {onDismissMatch && match.verificationStatus !== 'returned' ? (
             <button
               type="button"
               onClick={() => {
@@ -278,21 +286,41 @@ export function MatchChatModal({
               className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-              It&apos;s Not Mine — Remove Match
+              {isFinder ? 'Not Genuine — Remove' : "It's Not Mine — Remove Match"}
             </button>
           ) : (
             <span />
           )}
 
-          {verificationId && (
-            <Link
-              to={`/dashboard/verification/${verificationId}`}
-              onClick={() => onClose?.()}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#14243A] bg-white px-3.5 py-2 text-xs font-semibold text-[#14243A] hover:bg-[#14243A] hover:text-white"
+          {isFinder &&
+            onApproveHandover &&
+            match.verificationStatus !== 'verified' &&
+            match.verificationStatus !== 'returned' && (
+              <button
+                type="button"
+                onClick={() => {
+                  onApproveHandover(match);
+                  onClose?.();
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0E9F6E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0B875D]"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                Genuine — Proceed to Handover
+              </button>
+            )}
+
+          {isFinder && onCompleteReturn && match.verificationStatus === 'verified' && (
+            <button
+              type="button"
+              onClick={() => {
+                onCompleteReturn(match);
+                onClose?.();
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0E9F6E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0B875D]"
             >
-              Proceed to Ownership Verification
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
+              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+              Confirm Item Returned
+            </button>
           )}
         </div>
       </div>

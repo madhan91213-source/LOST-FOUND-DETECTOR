@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { CheckCircle2, Info, RefreshCw, Sparkles } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useAppData } from '../../context/AppDataContext';
@@ -12,18 +11,17 @@ import { EmptyState } from '../../components/common/EmptyState';
 
 export function PotentialMatchesPage() {
   useDocumentTitle('Potential Matches');
-  const navigate = useNavigate();
   const { user } = useAuth();
   const {
     items,
     matches,
-    verifications,
     matchMessages,
     itemsLoading,
     isLiveDatabase,
     reviewMatch,
-    startVerificationForMatch,
     rescanMatches,
+    approveMatchHandover,
+    completeMatchReturn,
   } = useAppData();
 
   const [activeChatMatchId, setActiveChatMatchId] = useState(null);
@@ -51,16 +49,12 @@ export function PotentialMatchesPage() {
     [enrichedMatches, activeChatMatchId]
   );
 
-  const activeChatVerificationId = activeChatMatch
-    ? verifications.find((v) => v.matchId === activeChatMatch.id)?.id
-    : null;
-
   const handleDismiss = (matchId) => {
     reviewMatch(matchId, 'dismissed');
     if (activeChatMatchId === matchId) {
       setActiveChatMatchId(null);
     }
-    setStatusBanner("Match removed. Marked as not your item so it stays hidden from your matches.");
+    setStatusBanner('Match removed from your potential matches.');
   };
 
   const handleConfirmAndChat = (match) => {
@@ -72,11 +66,14 @@ export function PotentialMatchesPage() {
     setActiveChatMatchId(match.id);
   };
 
-  const handleStartVerification = async (match) => {
-    const verId = await startVerificationForMatch(match);
-    if (verId) {
-      navigate(`/dashboard/verification/${verId}`);
-    }
+  const handleApproveHandover = async (match) => {
+    await approveMatchHandover(match);
+    setStatusBanner('Claimant verified! Match moved to Handover Approval in Recovery Tracking.');
+  };
+
+  const handleCompleteReturn = async (match) => {
+    await completeMatchReturn(match);
+    setStatusBanner('Item marked as Returned! Recovery timeline completed.');
   };
 
   const handleRescan = async () => {
@@ -113,7 +110,7 @@ export function PotentialMatchesPage() {
         <div>
           <h1 className="text-2xl font-extrabold text-[#14243A]">Potential Matches</h1>
           <p className="mt-1 text-sm text-[#64748B]">
-            Confirm if a matched item is yours to chat directly with the finder, or remove mismatches.
+            Chat directly between lost owner and finder to verify ownership, then proceed with handover or remove mismatches.
           </p>
         </div>
 
@@ -133,7 +130,7 @@ export function PotentialMatchesPage() {
         <span>
           {isLiveDatabase ? (
             <>
-              <strong>Live Multi-Agent Investigation:</strong> Matches shown here are computed automatically when Lost and Found reports align. Click <strong>Yes, That&apos;s Mine — Chat with Finder</strong> to message privately or <strong>It&apos;s Not Mine — Remove</strong> to dismiss.
+              <strong>Live Chat Verification:</strong> Lost item owners can confirm and chat with the finder or remove mismatches. Finders can ask verification questions in chat and proceed to handover once genuine.
             </>
           ) : (
             <>
@@ -181,21 +178,18 @@ export function PotentialMatchesPage() {
         />
       ) : (
         <div className="space-y-5">
-          {enrichedMatches.map((match) => {
-            const linkedVer = verifications.find((v) => v.matchId === match.id);
-            return (
-              <MatchCard
-                key={match.id}
-                match={match}
-                verificationId={linkedVer?.id}
-                currentUserId={user?.id}
-                messageCount={messageCountByMatch.get(match.id) || 0}
-                onConfirmAndChat={handleConfirmAndChat}
-                onStartVerification={handleStartVerification}
-                onDismiss={handleDismiss}
-              />
-            );
-          })}
+          {enrichedMatches.map((match) => (
+            <MatchCard
+              key={match.id}
+              match={match}
+              currentUserId={user?.id}
+              messageCount={messageCountByMatch.get(match.id) || 0}
+              onConfirmAndChat={handleConfirmAndChat}
+              onApproveHandover={handleApproveHandover}
+              onCompleteReturn={handleCompleteReturn}
+              onDismiss={handleDismiss}
+            />
+          ))}
         </div>
       )}
 
@@ -203,8 +197,9 @@ export function PotentialMatchesPage() {
         open={Boolean(activeChatMatch)}
         onClose={() => setActiveChatMatchId(null)}
         match={activeChatMatch}
-        verificationId={activeChatVerificationId}
         onDismissMatch={handleDismiss}
+        onApproveHandover={handleApproveHandover}
+        onCompleteReturn={handleCompleteReturn}
       />
     </div>
   );

@@ -25,11 +25,11 @@ function ScoreBar({ label, score }) {
 
 export function MatchCard({
   match,
-  verificationId,
   currentUserId,
   messageCount = 0,
   onConfirmAndChat,
-  onStartVerification,
+  onApproveHandover,
+  onCompleteReturn,
   onDismiss,
   showAdminActions = false,
   onApproveMatch,
@@ -38,11 +38,14 @@ export function MatchCard({
   const [confirmingRemove, setConfirmingRemove] = useState(false);
 
   const isFinder = Boolean(foundItem.reporterId && foundItem.reporterId === currentUserId);
+  const isVerifiedHandover = match.verificationStatus === 'verified';
+  const isReturned = match.verificationStatus === 'returned';
+
   const chatButtonLabel = isFinder
     ? messageCount > 0
-      ? `Chat with Owner (${messageCount})`
-      : 'Chat with Owner'
-    : match.verificationStatus === 'owner_confirmed' || messageCount > 0
+      ? `Chat & Verify Owner (${messageCount})`
+      : 'Chat & Verify Owner'
+    : match.verificationStatus === 'owner_confirmed' || isVerifiedHandover || isReturned || messageCount > 0
       ? messageCount > 0
         ? `Chat with Finder (${messageCount})`
         : 'Chat with Finder'
@@ -149,11 +152,11 @@ export function MatchCard({
           </>
         ) : (
           <>
-            {onDismiss && match.verificationStatus !== 'dismissed' && (
+            {onDismiss && match.verificationStatus !== 'dismissed' && !isReturned && (
               confirmingRemove ? (
                 <div className="flex flex-wrap items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5">
                   <span className="text-xs font-semibold text-rose-800">
-                    Not your item? Remove this match?
+                    {isFinder ? 'Not genuine claimant? Remove match?' : 'Not your item? Remove this match?'}
                   </span>
                   <button
                     type="button"
@@ -180,7 +183,7 @@ export function MatchCard({
                   className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3.5 py-2 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-50"
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  It&apos;s Not Mine — Remove
+                  {isFinder ? 'Not Genuine — Remove' : "It's Not Mine — Remove"}
                 </button>
               )
             )}
@@ -189,38 +192,57 @@ export function MatchCard({
               <button
                 type="button"
                 onClick={() => onConfirmAndChat(match)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0E9F6E] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0B875D]"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#14243A] bg-white px-4 py-2 text-xs font-semibold text-[#14243A] transition-colors hover:bg-[#14243A] hover:text-white"
               >
-                {match.verificationStatus === 'owner_confirmed' || isFinder ? (
+                {match.verificationStatus === 'owner_confirmed' || isFinder || isVerifiedHandover || isReturned ? (
                   <MessageSquare className="h-4 w-4" aria-hidden="true" />
                 ) : (
-                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                  <CheckCircle2 className="h-4 w-4 text-[#0E9F6E]" aria-hidden="true" />
                 )}
                 {chatButtonLabel}
               </button>
             )}
 
-            {match.verificationStatus !== 'dismissed' && verificationId ? (
-              <Link
-                to={`/dashboard/verification/${verificationId}`}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#14243A] bg-white px-4 py-2 text-xs font-semibold text-[#14243A] transition-colors hover:bg-[#14243A] hover:text-white"
+            {isFinder && onApproveHandover && !isVerifiedHandover && !isReturned && match.verificationStatus !== 'dismissed' && (
+              <button
+                type="button"
+                onClick={() => onApproveHandover(match)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0E9F6E] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0B875D]"
               >
-                Ownership Verification
+                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                Genuine — Proceed to Handover
+              </button>
+            )}
+
+            {isFinder && onCompleteReturn && isVerifiedHandover && (
+              <button
+                type="button"
+                onClick={() => onCompleteReturn(match)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0E9F6E] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0B875D]"
+              >
+                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                Confirm Item Returned
+              </button>
+            )}
+
+            {!isFinder && isVerifiedHandover && (
+              <Link
+                to="/dashboard/recovery"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0E9F6E] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0B875D]"
+              >
+                Handover Approved — Track Recovery
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
-            ) : (
-              !isFinder &&
-              onStartVerification &&
-              match.verificationStatus !== 'dismissed' && (
-                <button
-                  type="button"
-                  onClick={() => onStartVerification(match)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#14243A] bg-white px-4 py-2 text-xs font-semibold text-[#14243A] transition-colors hover:bg-[#14243A] hover:text-white"
-                >
-                  Ownership Verification
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </button>
-              )
+            )}
+
+            {isReturned && (
+              <Link
+                to="/dashboard/recovery"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#A7E8CE] bg-[#DDF7EC] px-4 py-2 text-xs font-semibold text-[#0B6E4F]"
+              >
+                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                Returned — View Timeline
+              </Link>
             )}
           </>
         )}
