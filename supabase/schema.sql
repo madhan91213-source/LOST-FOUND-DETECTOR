@@ -41,6 +41,16 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute procedure public.handle_new_user();
 
+-- Backfill profiles for any auth.users created before this schema ran
+insert into public.profiles (id, full_name, email, role)
+select
+  u.id,
+  coalesce(u.raw_user_meta_data->>'full_name', split_part(u.email, '@', 1)),
+  lower(u.email),
+  'user'
+from auth.users u
+on conflict (id) do nothing;
+
 -- 2. Lost & Found Items (public view excludes private_details)
 create table if not exists public.items (
   id uuid primary key default gen_random_uuid(),
@@ -256,6 +266,16 @@ create policy "Authenticated users insert notifications"
   on public.notifications for insert
   to authenticated
   with check (user_id = auth.uid() or public.is_admin());
+
+-- Explicit Data API table privileges (required alongside RLS)
+grant usage on schema public to anon, authenticated;
+grant select on public.public_items to anon, authenticated;
+grant select, update on public.profiles to authenticated;
+grant select, insert, update, delete on public.items to authenticated;
+grant select, insert, update, delete on public.matches to authenticated;
+grant select, insert, update, delete on public.verifications to authenticated;
+grant select, insert, update, delete on public.recoveries to authenticated;
+grant select, insert, update on public.notifications to authenticated;
 
 -- Storage Bucket for Item Photographs
 insert into storage.buckets (id, name, public)

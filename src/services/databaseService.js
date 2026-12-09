@@ -42,6 +42,12 @@ export const databaseService = {
 
   async createItem(item) {
     if (!isSupabaseConfigured || !supabase) return null;
+
+    const { data: authData, error: authError } = await supabase.auth.getUser();
+    if (authError || !authData?.user) {
+      throw new Error('Your login session expired. Please sign in again to submit a report.');
+    }
+
     const { data, error } = await supabase
       .from('items')
       .insert({
@@ -60,13 +66,13 @@ export const databaseService = {
         private_details: item.privateDetails || null,
         image_url: item.imageUrl || null,
         status: item.status || 'open',
-        reporter_id: item.reporterId,
+        reporter_id: authData.user.id,
         reporter_name: item.reporterName,
       })
       .select('*')
       .single();
 
-    if (error) throw error;
+    if (error) throw new Error(error.message);
     return mapDbItem(data);
   },
 
