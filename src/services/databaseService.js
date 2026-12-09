@@ -40,6 +40,77 @@ export const databaseService = {
     return (data || []).map(mapDbItem);
   },
 
+  async fetchUserItems(userId) {
+    if (!isSupabaseConfigured || !supabase || !userId) return [];
+    const { data, error } = await supabase
+      .from('items')
+      .select('*')
+      .eq('reporter_id', userId)
+      .order('created_at', { ascending: false });
+    if (error) return [];
+    return (data || []).map(mapDbItem);
+  },
+
+  async fetchAdminItems() {
+    if (!isSupabaseConfigured || !supabase) return [];
+    const { data, error } = await supabase
+      .from('items')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (error) return [];
+    return (data || []).map(mapDbItem);
+  },
+
+  async fetchUserNotifications(userId) {
+    if (!isSupabaseConfigured || !supabase || !userId) return [];
+    const { data, error } = await supabase
+      .from('notifications')
+      .select('*')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false });
+    if (error) return [];
+    return (data || []).map((n) => ({
+      id: n.id,
+      type: n.type,
+      title: n.title,
+      message: n.message,
+      actionUrl: n.action_url,
+      read: n.read,
+      createdAt: n.created_at,
+    }));
+  },
+
+  async createNotification(userId, payload) {
+    if (!isSupabaseConfigured || !supabase || !userId) return null;
+    const { data, error } = await supabase
+      .from('notifications')
+      .insert({
+        user_id: userId,
+        type: payload.type,
+        title: payload.title,
+        message: payload.message,
+        action_url: payload.actionUrl || null,
+        read: false,
+      })
+      .select('*')
+      .single();
+    if (error) return null;
+    return {
+      id: data.id,
+      type: data.type,
+      title: data.title,
+      message: data.message,
+      actionUrl: data.action_url,
+      read: data.read,
+      createdAt: data.created_at,
+    };
+  },
+
+  async markNotificationRead(notificationId) {
+    if (!isSupabaseConfigured || !supabase) return;
+    await supabase.from('notifications').update({ read: true }).eq('id', notificationId);
+  },
+
   async createItem(item) {
     if (!isSupabaseConfigured || !supabase) return null;
 

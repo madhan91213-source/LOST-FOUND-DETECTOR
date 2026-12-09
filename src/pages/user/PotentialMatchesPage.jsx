@@ -8,7 +8,7 @@ import { EmptyState } from '../../components/common/EmptyState';
 
 export function PotentialMatchesPage() {
   useDocumentTitle('Potential Matches');
-  const { items, matches, verifications, reviewMatch } = useAppData();
+  const { items, matches, verifications, isLiveDatabase, reviewMatch } = useAppData();
 
   const enrichedMatches = useMemo(
     () => matchingService.enrichMatchesWithItems(matches, items),
@@ -27,7 +27,15 @@ export function PotentialMatchesPage() {
       <div className="flex items-start gap-3 rounded-2xl border border-sky-200 bg-sky-50 px-5 py-4 text-xs leading-relaxed text-sky-900">
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-700" aria-hidden="true" />
         <span>
-          <strong>Demonstration Data Notice:</strong> All similarity percentages below are static demonstration scores for Phase 1 UI preview. Live Gemini Vision and embedding matching will be connected in Phases 4 &amp; 5.
+          {isLiveDatabase ? (
+            <>
+              <strong>Live Multi-Agent Investigation:</strong> Matches shown here are computed automatically when Lost and Found reports align across category, description, location, and time.
+            </>
+          ) : (
+            <>
+              <strong>Demonstration Data Notice:</strong> Initial sample scores are static demonstration data, while newly submitted reports run live multi-agent scoring.
+            </>
+          )}
         </span>
       </div>
 

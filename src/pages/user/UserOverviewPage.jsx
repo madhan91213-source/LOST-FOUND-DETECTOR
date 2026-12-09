@@ -19,13 +19,14 @@ import { formatDate } from '../../utils/formatters';
 export function UserOverviewPage() {
   useDocumentTitle('Dashboard Overview');
   const { user } = useAuth();
-  const { items, matches, recoveries, notifications, markNotificationRead } = useAppData();
+  const { items, matches, recoveries, notifications, isLiveDatabase, markNotificationRead } = useAppData();
 
   const myReports = items.filter((item) => item.reporterId === user?.id);
   const displayReports = myReports;
+  const statsSource = isLiveDatabase ? myReports : items;
 
-  const totalLost = items.filter((i) => i.type === 'lost').length;
-  const totalFound = items.filter((i) => i.type === 'found').length;
+  const totalLost = statsSource.filter((i) => i.type === 'lost').length;
+  const totalFound = statsSource.filter((i) => i.type === 'found').length;
   const activeMatches = matches.filter((m) => m.verificationStatus !== 'dismissed').length;
   const recoveredCount = recoveries.filter((r) => r.currentStage === 5).length;
 

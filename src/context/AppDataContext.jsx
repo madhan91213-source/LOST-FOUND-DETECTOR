@@ -3,6 +3,7 @@ import { REPORT_STATUSES } from '../utils/constants';
 import { runMultiAgentInvestigation } from '../services/agentWorkflowService';
 import { databaseService } from '../services/databaseService';
 import { apiRequest } from '../services/apiClient';
+import { useAuth } from './AuthContext';
 import {
   DEMO_USERS,
   INITIAL_ITEMS,
@@ -16,7 +17,7 @@ const STORAGE_KEY = 'lfd_app_state_v1';
 const AppDataContext = createContext(null);
 
 function loadLocalState(key, fallback) {
-  if (databaseService.isConnected) return fallback;
+  if (databaseService.isConnected) return [];
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return fallback;
@@ -28,6 +29,8 @@ function loadLocalState(key, fallback) {
 }
 
 export function AppDataProvider({ children }) {
+  const { user, isAdmin } = useAuth();
+
   const [items, setItems] = useState(() => loadLocalState('items', INITIAL_ITEMS));
   const [matches, setMatches] = useState(() => loadLocalState('matches', INITIAL_MATCHES));
   const [verifications, setVerifications] = useState(() =>
@@ -41,24 +44,50 @@ export function AppDataProvider({ children }) {
   );
   const [users, setUsers] = useState(() => loadLocalState('users', DEMO_USERS));
 
-  // Hydrate from live Supabase PostgreSQL when configured
+  // Hydrate live items & user records from Supabase when connected
   useEffect(() => {
     if (!databaseService.isConnected) return;
     let active = true;
-    databaseService
-      .fetchPublicItems()
-      .then((dbItems) => {
-        if (active && Array.isArray(dbItems) && dbItems.length > 0) {
-          setItems(dbItems);
+
+    async function hydrateLive() {
+      try {
+        const [publicList, ownList, notifList] = await Promise.all([
+          databaseService.fetchPublicItems(),
+          user?.id
+            ? isAdmin
+              ? databaseService.fetchAdminItems()
+              : databaseService.fetchUserItems(user.id)
+            : Promise.resolve([]),
+          user?.id ? databaseService.fetchUserNotifications(user.id) : Promise.resolve([]),
+        ]);
+
+        if (!active) return;
+
+        // Merge public_items with user's own items (so reporterId is preserved for My Reports & Recovery Tracking)
+        const mergedMap = new Map();
+        (publicList || []).forEach((item) => mergedMap.set(item.id, item));
+        (ownList || []).forEach((item) => mergedMap.set(item.id, item));
+
+        const mergedItems = Array.from(mergedMap.values()).sort(
+          (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        );
+        setItems(mergedItems);
+
+        if (user?.id) {
+          setNotifications(notifList || []);
+        } else {
+          setNotifications([]);
         }
-      })
-      .catch(() => {
-        // Keep seeded state gracefully if schema hasn't been populated yet
-      });
+      } catch {
+        // Keep current state gracefully on transient network failure
+      }
+    }
+
+    hydrateLive();
     return () => {
       active = false;
     };
-  }, []);
+  }, [user?.id, isAdmin]);
 
   // Persist local state safely across page refreshes when not using live DB
   useEffect(() => {
@@ -74,6 +103,7 @@ export function AppDataProvider({ children }) {
   }, [items, matches, verifications, recoveries, notifications, users]);
 
   const resetDemoData = useCallback(() => {
+    if (databaseService.isConnected) return;
     localStorage.removeItem(STORAGE_KEY);
     setItems(INITIAL_ITEMS);
     setMatches(INITIAL_MATCHES);
@@ -83,15 +113,28 @@ export function AppDataProvider({ children }) {
     setUsers(DEMO_USERS);
   }, []);
 
-  const addNotification = useCallback((payload) => {
-    const newNotification = {
-      id: `not-${Date.now()}`,
-      createdAt: new Date().toISOString(),
-      read: false,
-      ...payload,
-    };
-    setNotifications((prev) => [newNotification, ...prev]);
-  }, []);
+  const addNotification = useCallback(
+    (payload) => {
+      const tempNotification = {
+        id: `not-${Date.now()}`,
+        createdAt: new Date().toISOString(),
+        read: false,
+        ...payload,
+      };
+      setNotifications((prev) => [tempNotification, ...prev]);
+
+      if (databaseService.isConnected && user?.id) {
+        databaseService.createNotification(user.id, payload).then((saved) => {
+          if (saved) {
+            setNotifications((prev) =>
+              prev.map((n) => (n.id === tempNotification.id ? saved : n))
+            );
+          }
+        });
+      }
+    },
+    [user?.id]
+  );
 
   const addReport = useCallback(
     async (reportInput, currentUser) => {
@@ -324,6 +367,9 @@ export function AppDataProvider({ children }) {
     setNotifications((prev) =>
       prev.map((n) => (n.id === notificationId ? { ...n, read: true } : n))
     );
+    if (databaseService.isConnected) {
+      databaseService.markNotificationRead(notificationId).catch(() => {});
+    }
   }, []);
 
   const markAllNotificationsRead = useCallback(() => {

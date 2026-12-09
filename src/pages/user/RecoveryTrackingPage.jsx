@@ -1,65 +1,145 @@
-import { Calendar, MapPin, PackageCheck } from 'lucide-react';
+import { useMemo } from 'react';
+import { Link } from 'react-router-dom';
+import { Calendar, FilePlus2, MapPin, PackageCheck } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 import { useAppData } from '../../context/AppDataContext';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { RecoveryTimeline } from '../../components/dashboard/RecoveryTimeline';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { EmptyState } from '../../components/common/EmptyState';
+import { REPORT_STATUSES } from '../../utils/constants';
 import { formatDateTime } from '../../utils/formatters';
+
+function statusToStage(status) {
+  switch (status) {
+    case REPORT_STATUSES.MATCH_FOUND:
+      return 2;
+    case REPORT_STATUSES.VERIFICATION_PENDING:
+    case REPORT_STATUSES.VERIFIED:
+      return 3;
+    case REPORT_STATUSES.HANDOVER_APPROVED:
+      return 4;
+    case REPORT_STATUSES.RETURNED:
+    case REPORT_STATUSES.CLOSED:
+      return 5;
+    case REPORT_STATUSES.OPEN:
+    default:
+      return 1;
+  }
+}
 
 export function RecoveryTrackingPage() {
   useDocumentTitle('Recovery Tracking');
-  const { recoveries } = useAppData();
+  const { user } = useAuth();
+  const { items, recoveries } = useAppData();
+
+  const trackedCases = useMemo(() => {
+    const myItems = items.filter((item) => item.reporterId === user?.id);
+    const recoveryByItemId = new Map(recoveries.map((r) => [r.itemId, r]));
+
+    return myItems.map((item) => {
+      const linkedRecovery = recoveryByItemId.get(item.id);
+      const derivedStage = linkedRecovery
+        ? linkedRecovery.currentStage
+        : statusToStage(item.status);
+
+      return {
+        id: item.id,
+        itemId: item.id,
+        type: item.type,
+        itemName: item.name,
+        imageUrl: item.imageUrl,
+        status: item.status,
+        location: linkedRecovery?.handoverLocation || item.location,
+        scheduledAt: linkedRecovery?.scheduledAt || item.dateTime,
+        currentStage: derivedStage,
+        stageDates: linkedRecovery?.stageDates || {
+          reported: item.createdAt || item.dateTime,
+        },
+      };
+    });
+  }, [items, recoveries, user?.id]);
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-extrabold text-[#14243A]">Recovery Tracking</h1>
         <p className="mt-1 text-sm text-[#64748B]">
-          Follow every verified recovery case from initial report through approved handover and return confirmation.
+          Track the live status and 5-stage recovery progress of every lost or found item you have submitted.
         </p>
       </div>
 
-      {recoveries.length === 0 ? (
+      {trackedCases.length === 0 ? (
         <EmptyState
           icon={PackageCheck}
-          title="No active recovery cases"
-          description="Once an ownership verification is approved, recovery milestones appear here."
+          title="You haven't submitted any lost or found items yet"
+          description="Once you report a lost or found belonging, its live status and 5-stage recovery timeline will appear here automatically."
+          action={
+            <div className="flex flex-wrap justify-center gap-3">
+              <Link
+                to="/dashboard/report-lost"
+                className="inline-flex items-center gap-2 rounded-xl bg-[#0E9F6E] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0B875D]"
+              >
+                <FilePlus2 className="h-4 w-4" aria-hidden="true" />
+                Report Lost Item
+              </Link>
+              <Link
+                to="/dashboard/report-found"
+                className="inline-flex items-center gap-2 rounded-xl border border-[#14243A] bg-white px-4 py-2.5 text-sm font-semibold text-[#14243A] hover:bg-[#14243A] hover:text-white"
+              >
+                <PackageCheck className="h-4 w-4" aria-hidden="true" />
+                Report Found Item
+              </Link>
+            </div>
+          }
         />
       ) : (
         <div className="space-y-6">
-          {recoveries.map((recovery) => (
+          {trackedCases.map((entry) => (
             <section
-              key={recovery.id}
+              key={entry.id}
               className="rounded-2xl border border-[#E5EAF0] bg-white p-6 shadow-xs"
             >
               <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E5EAF0] pb-4">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <h2 className="text-lg font-bold text-[#14243A]">{recovery.itemName}</h2>
-                    <StatusBadge
-                      status={recovery.currentStage === 5 ? 'returned' : 'handover_approved'}
+                <div className="flex items-start gap-3.5">
+                  {entry.imageUrl && (
+                    <img
+                      src={entry.imageUrl}
+                      alt={entry.itemName}
+                      className="h-14 w-14 shrink-0 rounded-xl border border-[#E5EAF0] bg-[#F7F9FC] object-cover"
                     />
-                  </div>
-                  <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-[#64748B]">
-                    <span className="inline-flex items-center gap-1.5">
-                      <MapPin className="h-3.5 w-3.5 text-[#0E9F6E]" aria-hidden="true" />
-                      {recovery.handoverLocation}
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
-                      Scheduled: {formatDateTime(recovery.scheduledAt)}
-                    </span>
+                  )}
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-lg font-bold text-[#14243A]">
+                        <Link to={`/items/${entry.itemId}`} className="hover:text-[#0E9F6E]">
+                          {entry.itemName}
+                        </Link>
+                      </h2>
+                      <StatusBadge status={entry.type} />
+                      <StatusBadge status={entry.status} />
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-[#64748B]">
+                      <span className="inline-flex items-center gap-1.5">
+                        <MapPin className="h-3.5 w-3.5 text-[#0E9F6E]" aria-hidden="true" />
+                        {entry.location}
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                        Reported: {formatDateTime(entry.scheduledAt)}
+                      </span>
+                    </div>
                   </div>
                 </div>
                 <span className="rounded-xl bg-[#F7F9FC] px-3 py-1.5 text-xs font-semibold text-[#14243A]">
-                  Stage {recovery.currentStage} of 5
+                  Stage {entry.currentStage} of 5
                 </span>
               </div>
 
               <div className="mt-5">
                 <RecoveryTimeline
-                  currentStage={recovery.currentStage}
-                  stageDates={recovery.stageDates}
+                  currentStage={entry.currentStage}
+                  stageDates={entry.stageDates}
                 />
               </div>
             </section>
