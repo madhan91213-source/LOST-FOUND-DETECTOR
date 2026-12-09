@@ -1,5 +1,5 @@
 -- Lost & Found Detective — Production Supabase Schema & Row Level Security (RLS)
--- Run this script once in your Supabase SQL Editor.
+-- Idempotent script: safe to run in your Supabase SQL Editor.
 
 create extension if not exists "pgcrypto";
 
@@ -14,7 +14,6 @@ create table if not exists public.profiles (
   created_at timestamptz not null default now()
 );
 
--- Automatically create profile on Supabase Auth signup (never trusts client role)
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
@@ -53,7 +52,7 @@ create table if not exists public.items (
   lng double precision,
   distinguishing_features text,
   condition text,
-  private_details text, -- Confidential for found items; stripped in public view
+  private_details text,
   image_url text,
   status text not null default 'open' check (
     status in ('open', 'match_found', 'verification_pending', 'verified', 'handover_approved', 'returned', 'closed')
@@ -63,7 +62,6 @@ create table if not exists public.items (
   created_at timestamptz not null default now()
 );
 
--- Safe public view that never exposes private_details or reporter_id
 create or replace view public.public_items as
 select
   id, type, name, category, description, color, brand,
@@ -90,7 +88,7 @@ create table if not exists public.matches (
   created_at timestamptz not null default now()
 );
 
--- 4. Ownership Verifications (admin_reference_note hidden from claimants via RLS/API)
+-- 4. Ownership Verifications
 create table if not exists public.verifications (
   id uuid primary key default gen_random_uuid(),
   match_id uuid not null references public.matches(id) on delete cascade,
@@ -139,7 +137,6 @@ alter table public.verifications enable row level security;
 alter table public.recoveries enable row level security;
 alter table public.notifications enable row level security;
 
--- Helper function to check admin role
 create or replace function public.is_admin()
 returns boolean
 language sql
@@ -151,37 +148,101 @@ as $$
   );
 $$;
 
--- RLS Policies
+-- Profiles RLS
+drop policy if exists "Users read own profile or admin reads all" on public.profiles;
 create policy "Users read own profile or admin reads all"
   on public.profiles for select
   using (id = auth.uid() or public.is_admin());
 
+drop policy if exists "Users update own profile fields" on public.profiles;
 create policy "Users update own profile fields"
   on public.profiles for update
   using (id = auth.uid())
   with check (id = auth.uid() and role = (select role from public.profiles where id = auth.uid()));
 
+-- Items RLS (public reads go through public.public_items view)
+drop policy if exists "Authenticated users can insert items" on public.items;
 create policy "Authenticated users can insert items"
   on public.items for insert
   to authenticated
   with check (reporter_id = auth.uid());
 
+drop policy if exists "Reporters and admins can read full items" on public.items;
 create policy "Reporters and admins can read full items"
   on public.items for select
   using (reporter_id = auth.uid() or public.is_admin());
 
-create policy "Reporters and admins can update/delete items"
+drop policy if exists "Reporters and admins can update items" on public.items;
+create policy "Reporters and admins can update items"
   on public.items for update
   using (reporter_id = auth.uid() or public.is_admin());
 
+drop policy if exists "Reporters and admins can delete items" on public.items;
 create policy "Reporters and admins can delete items"
   on public.items for delete
   using (reporter_id = auth.uid() or public.is_admin());
 
+-- Matches RLS
+drop policy if exists "Authenticated users view relevant matches or admin views all" on public.matches;
+create policy "Authenticated users view relevant matches or admin views all"
+  on public.matches for select
+  to authenticated
+  using (
+    public.is_admin()
+    or exists (
+      select 1 from public.items i
+      where (i.id = lost_item_id or i.id = found_item_id) and i.reporter_id = auth.uid()
+    )
+  );
+
+drop policy if exists "Authenticated users and admins manage matches" on public.matches;
+create policy "Authenticated users and admins manage matches"
+  on public.matches for all
+  to authenticated
+  using (public.is_admin() or exists (
+    select 1 from public.items i
+    where (i.id = lost_item_id or i.id = found_item_id) and i.reporter_id = auth.uid()
+  ));
+
+-- Verifications RLS
+drop policy if exists "Claimants and admins view verifications" on public.verifications;
+create policy "Claimants and admins view verifications"
+  on public.verifications for select
+  to authenticated
+  using (claimant_id = auth.uid() or public.is_admin());
+
+drop policy if exists "Claimants update answers and admins review verifications" on public.verifications;
+create policy "Claimants update answers and admins review verifications"
+  on public.verifications for all
+  to authenticated
+  using (claimant_id = auth.uid() or public.is_admin());
+
+-- Recoveries RLS
+drop policy if exists "Authenticated users read recoveries and admins manage" on public.recoveries;
+create policy "Authenticated users read recoveries and admins manage"
+  on public.recoveries for select
+  to authenticated
+  using (
+    public.is_admin()
+    or exists (
+      select 1 from public.items i
+      where i.id = item_id and i.reporter_id = auth.uid()
+    )
+  );
+
+drop policy if exists "Admins manage recoveries" on public.recoveries;
+create policy "Admins manage recoveries"
+  on public.recoveries for all
+  to authenticated
+  using (public.is_admin());
+
+-- Notifications RLS
+drop policy if exists "Users read own notifications" on public.notifications;
 create policy "Users read own notifications"
   on public.notifications for select
   using (user_id = auth.uid() or public.is_admin());
 
+drop policy if exists "Users update own notifications" on public.notifications;
 create policy "Users update own notifications"
   on public.notifications for update
   using (user_id = auth.uid());
@@ -191,10 +252,12 @@ insert into storage.buckets (id, name, public)
 values ('item-images', 'item-images', true)
 on conflict (id) do nothing;
 
+drop policy if exists "Public can view item images" on storage.objects;
 create policy "Public can view item images"
   on storage.objects for select
   using (bucket_id = 'item-images');
 
+drop policy if exists "Authenticated users can upload item images" on storage.objects;
 create policy "Authenticated users can upload item images"
   on storage.objects for insert
   to authenticated
