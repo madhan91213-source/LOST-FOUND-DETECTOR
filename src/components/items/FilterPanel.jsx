@@ -1,4 +1,4 @@
-import { LayoutGrid, List, RotateCcw } from 'lucide-react';
+import { LayoutGrid, List, Map as MapIcon, RotateCcw } from 'lucide-react';
 import { ITEM_CATEGORIES } from '../../utils/constants';
 
 export function FilterPanel({
@@ -134,6 +134,19 @@ export function FilterPanel({
               }`}
             >
               <List className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onViewChange('map')}
+              aria-pressed={view === 'map'}
+              aria-label="Map view"
+              className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
+                view === 'map'
+                  ? 'bg-white text-[#14243A] shadow-xs'
+                  : 'text-[#64748B] hover:text-[#14243A]'
+              }`}
+            >
+              <MapIcon className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
         </div>

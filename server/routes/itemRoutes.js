@@ -1,10 +1,9 @@
 import { Router } from 'express';
-import { requireAuth } from '../middleware/authMiddleware.js';
-import { listPublicItems, createItemReport } from '../controllers/itemController.js';
+import { investigateMatches, listPublicItems } from '../controllers/itemController.js';
 
 const router = Router();
 
 router.get('/', listPublicItems);
-router.post('/', requireAuth, createItemReport);
+router.post('/investigate', investigateMatches);
 
 export default router;

@@ -1,15 +1,40 @@
-import { sendNotImplemented } from '../utils/response.js';
+import { sendSuccess } from '../utils/response.js';
+import { runCandidateMatching } from '../agents/matchingAgent.js';
+import { analyzeItemDescription } from '../services/aiService.js';
 
-export async function listPublicItems(_req, res) {
-  return sendNotImplemented(
-    res,
-    'Public item persistence connects in Phase 2/3 with Supabase PostgreSQL.'
-  );
+/**
+ * Strips confidential fields so server responses never leak private details publicly.
+ */
+export function sanitizePublicRecord(record) {
+  if (!record || typeof record !== 'object') return null;
+  const { privateDetails: _hiddenPrivate, adminReferenceNote: _hiddenNote, ...safe } = record;
+  return safe;
 }
 
-export async function createItemReport(_req, res) {
-  return sendNotImplemented(
-    res,
-    'Report creation and image storage connect in Phase 3 with Supabase Storage.'
-  );
+export async function listPublicItems(_req, res) {
+  return sendSuccess(res, {
+    items: [],
+    note: 'Connect Supabase PostgreSQL in Phase 2 for persistent database storage.',
+  });
+}
+
+export async function investigateMatches(req, res, next) {
+  try {
+    const { item, candidates = [] } = req.body || {};
+    if (!item || !item.name || !item.type) {
+      return res.status(400).json({
+        ok: false,
+        message: 'Valid item payload (name and type) is required.',
+      });
+    }
+
+    const [analysis, matches] = await Promise.all([
+      analyzeItemDescription(item),
+      runCandidateMatching(item, candidates.map(sanitizePublicRecord)),
+    ]);
+
+    return sendSuccess(res, { analysis, matches });
+  } catch (err) {
+    return next(err);
+  }
 }

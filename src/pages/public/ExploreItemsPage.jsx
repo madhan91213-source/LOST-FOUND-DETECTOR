@@ -8,6 +8,7 @@ import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { SearchBar } from '../../components/common/SearchBar';
 import { FilterPanel } from '../../components/items/FilterPanel';
 import { ItemCard } from '../../components/items/ItemCard';
+import { ItemsClusterMap } from '../../components/items/ItemsClusterMap';
 import { LoadingSkeleton } from '../../components/common/LoadingSkeleton';
 import { EmptyState } from '../../components/common/EmptyState';
 
@@ -111,6 +112,8 @@ export function ExploreItemsPage() {
               </button>
             }
           />
+        ) : view === 'map' ? (
+          <ItemsClusterMap items={filteredItems} />
         ) : view === 'grid' ? (
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {filteredItems.map((item) => (
