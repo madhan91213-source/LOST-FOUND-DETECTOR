@@ -4,16 +4,21 @@ import { useAppData } from '../../context/AppDataContext';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { VerificationForm } from '../../components/verification/VerificationForm';
+import { LoadingSkeleton } from '../../components/common/LoadingSkeleton';
 import { EmptyState } from '../../components/common/EmptyState';
 
 export function OwnershipVerificationPage() {
   useDocumentTitle('Ownership Verification');
   const { id } = useParams();
-  const { verifications, items, matches, submitVerificationAnswers } = useAppData();
+  const { verifications, items, matches, itemsLoading, submitVerificationAnswers } = useAppData();
 
   const verification = id
     ? verifications.find((v) => v.id === id)
     : verifications[0];
+
+  if (itemsLoading && !verification) {
+    return <LoadingSkeleton count={3} />;
+  }
 
   if (!verification) {
     return (

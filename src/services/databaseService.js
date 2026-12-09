@@ -181,7 +181,10 @@ export const databaseService = {
       })
       .select('*')
       .single();
-    if (error) return null;
+    if (error) {
+      console.warn('Supabase createMatch failed:', error.message);
+      return null;
+    }
     return mapDbMatch(data);
   },
 
@@ -208,7 +211,7 @@ export const databaseService = {
         match_id: verification.matchId,
         lost_item_id: verification.lostItemId,
         found_item_id: verification.foundItemId,
-        claimant_id: verification.claimantId,
+        claimant_id: verification.claimantId || null,
         claimant_name: verification.claimantName,
         status: verification.status,
         admin_review_state: verification.adminReviewState,
@@ -216,7 +219,10 @@ export const databaseService = {
       })
       .select('*')
       .single();
-    if (error) return null;
+    if (error) {
+      console.warn('Supabase createVerification failed:', error.message);
+      return null;
+    }
     return mapDbVerification(data);
   },
 

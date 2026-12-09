@@ -243,13 +243,48 @@ drop policy if exists "Claimants and admins view verifications" on public.verifi
 create policy "Claimants and admins view verifications"
   on public.verifications for select
   to authenticated
-  using (claimant_id = auth.uid() or public.is_admin());
+  using (
+    claimant_id = (select auth.uid())
+    or public.is_admin()
+    or exists (
+      select 1 from public.items i
+      where (i.id = lost_item_id or i.id = found_item_id) and i.reporter_id = (select auth.uid())
+    )
+  );
 
 drop policy if exists "Claimants update answers and admins review verifications" on public.verifications;
 create policy "Claimants update answers and admins review verifications"
-  on public.verifications for all
+  on public.verifications for insert
   to authenticated
-  using (claimant_id = auth.uid() or public.is_admin());
+  with check (
+    public.is_admin()
+    or claimant_id = (select auth.uid())
+    or exists (
+      select 1 from public.items i
+      where (i.id = lost_item_id or i.id = found_item_id) and i.reporter_id = (select auth.uid())
+    )
+  );
+
+drop policy if exists "Claimants and admins update verifications" on public.verifications;
+create policy "Claimants and admins update verifications"
+  on public.verifications for update
+  to authenticated
+  using (
+    public.is_admin()
+    or claimant_id = (select auth.uid())
+    or exists (
+      select 1 from public.items i
+      where i.id = lost_item_id and i.reporter_id = (select auth.uid())
+    )
+  )
+  with check (
+    public.is_admin()
+    or claimant_id = (select auth.uid())
+    or exists (
+      select 1 from public.items i
+      where i.id = lost_item_id and i.reporter_id = (select auth.uid())
+    )
+  );
 
 -- Recoveries RLS
 drop policy if exists "Authenticated users read recoveries and admins manage" on public.recoveries;

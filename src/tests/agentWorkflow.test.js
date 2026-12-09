@@ -89,6 +89,17 @@ describe('Multi-Agent Investigation Workflow', () => {
     );
     expect(visibleForUser).toHaveLength(0);
 
+    const rerunWithActive = runMultiAgentInvestigation(newLostBackpack, INITIAL_ITEMS, [
+      initialMatches[0].match,
+    ]);
+    expect(
+      rerunWithActive.some(
+        (r) =>
+          r.match.lostItemId === initialMatches[0].match.lostItemId &&
+          r.match.foundItemId === initialMatches[0].match.foundItemId
+      )
+    ).toBe(false);
+
     const rerunResults = runMultiAgentInvestigation(newLostBackpack, INITIAL_ITEMS, [dismissedMatch]);
     expect(
       rerunResults.some(

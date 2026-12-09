@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { REPORT_STATUSES } from '../utils/constants';
-import { runMultiAgentInvestigation } from '../services/agentWorkflowService';
+import { buildVerificationQuestions, runMultiAgentInvestigation } from '../services/agentWorkflowService';
 import { databaseService } from '../services/databaseService';
 import { matchingService } from '../services/matchingService';
 import { apiRequest } from '../services/apiClient';
@@ -71,7 +71,10 @@ export function AppDataProvider({ children }) {
           msgList,
           profileList,
         ] = await Promise.all([
-          databaseService.fetchPublicItems(),
+          databaseService.fetchPublicItems().catch((err) => {
+            console.warn('Supabase fetchPublicItems failed:', err?.message || err);
+            return [];
+          }),
           isAdmin
             ? databaseService.fetchAdminItems()
             : databaseService.fetchUserItems(user.id),
@@ -90,13 +93,74 @@ export function AppDataProvider({ children }) {
         (publicList || []).forEach((item) => mergedMap.set(item.id, item));
         (ownList || []).forEach((item) => mergedMap.set(item.id, item));
 
-        const mergedItems = Array.from(mergedMap.values()).sort(
+        let mergedItems = Array.from(mergedMap.values()).sort(
           (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
         );
+
+        let reconciledMatches = [...(matchList || [])];
+        let reconciledVerifications = [...(verList || [])];
+
+        // Auto-reconcile any missing matches between user's items and community items
+        const scanPool = isAdmin ? mergedItems : (ownList || []);
+        const missingDiscoveries = [];
+        scanPool.forEach((ownItem) => {
+          const found = runMultiAgentInvestigation(
+            ownItem,
+            mergedItems,
+            [...reconciledMatches, ...missingDiscoveries.map((d) => d.match)]
+          );
+          if (found.length > 0) {
+            missingDiscoveries.push(...found);
+          }
+        });
+
+        if (missingDiscoveries.length > 0) {
+          const persistedPairs = await Promise.all(
+            missingDiscoveries.map(async (d) => {
+              const savedMatch = await databaseService.createMatch(d.match);
+              if (!savedMatch) return d;
+              const savedVer = await databaseService.createVerification({
+                ...d.verification,
+                claimantId: d.verification.claimantId || user.id,
+                matchId: savedMatch.id,
+              });
+              return {
+                match: savedMatch,
+                verification: savedVer || { ...d.verification, matchId: savedMatch.id },
+              };
+            })
+          );
+          if (!active) return;
+          reconciledMatches = [...persistedPairs.map((p) => p.match), ...reconciledMatches];
+          reconciledVerifications = [
+            ...persistedPairs.map((p) => p.verification),
+            ...reconciledVerifications,
+          ];
+        }
+
+        // Keep user item statuses synchronized with actual active matches
+        mergedItems = mergedItems.map((item) => {
+          if (item.reporterId !== user.id) return item;
+          const hasActiveMatch = reconciledMatches.some(
+            (m) =>
+              m.verificationStatus !== 'dismissed' &&
+              (m.lostItemId === item.id || m.foundItemId === item.id)
+          );
+          if (hasActiveMatch && item.status === REPORT_STATUSES.OPEN) {
+            databaseService.updateItemStatus(item.id, REPORT_STATUSES.MATCH_FOUND).catch(() => {});
+            return { ...item, status: REPORT_STATUSES.MATCH_FOUND };
+          }
+          if (!hasActiveMatch && item.status === REPORT_STATUSES.MATCH_FOUND) {
+            databaseService.updateItemStatus(item.id, REPORT_STATUSES.OPEN).catch(() => {});
+            return { ...item, status: REPORT_STATUSES.OPEN };
+          }
+          return item;
+        });
+
         setItems(mergedItems);
         setNotifications(notifList || []);
-        setMatches(matchList || []);
-        setVerifications(verList || []);
+        setMatches(reconciledMatches);
+        setVerifications(reconciledVerifications);
         setRecoveries(recList || []);
         setMatchMessages(msgList || []);
         if (isAdmin && Array.isArray(profileList)) {
@@ -564,6 +628,115 @@ export function AppDataProvider({ children }) {
     [users]
   );
 
+  const startVerificationForMatch = useCallback(
+    async (match) => {
+      if (!match) return null;
+      const existing = verifications.find((v) => v.matchId === match.id);
+      if (existing) return existing.id;
+
+      const foundItem = match.foundItem || items.find((i) => i.id === match.foundItemId);
+      const lostItem = match.lostItem || items.find((i) => i.id === match.lostItemId);
+      if (!foundItem || !lostItem) return null;
+
+      const draftVerification = {
+        id: `ver-${Date.now()}`,
+        matchId: match.id,
+        lostItemId: lostItem.id,
+        foundItemId: foundItem.id,
+        claimantId: user?.id || lostItem.reporterId,
+        claimantName: user?.fullName || lostItem.reporterName || 'Claimant',
+        status: 'ready_for_submission',
+        adminReviewState: 'not_submitted',
+        submittedAt: null,
+        questions: buildVerificationQuestions(foundItem),
+      };
+
+      let saved = null;
+      if (databaseService.isConnected) {
+        saved = await databaseService.createVerification(draftVerification);
+      }
+
+      const finalVerification = saved || draftVerification;
+      setVerifications((prev) => [finalVerification, ...prev]);
+      return finalVerification.id;
+    },
+    [verifications, items, user?.id, user?.fullName]
+  );
+
+  const rescanMatches = useCallback(async () => {
+    const scanPool = isAdmin
+      ? items
+      : items.filter((item) => item.reporterId === user?.id);
+    const discoveries = [];
+    scanPool.forEach((ownItem) => {
+      const found = runMultiAgentInvestigation(
+        ownItem,
+        items,
+        [...matches, ...discoveries.map((d) => d.match)]
+      );
+      if (found.length > 0) {
+        discoveries.push(...found);
+      }
+    });
+
+    let updatedMatches = matches;
+    if (discoveries.length > 0) {
+      let newMatches = discoveries.map((d) => d.match);
+      let newVerifications = discoveries.map((d) => d.verification);
+
+      if (databaseService.isConnected) {
+        const persistedPairs = await Promise.all(
+          discoveries.map(async (d) => {
+            const savedMatch = await databaseService.createMatch(d.match);
+            if (!savedMatch) return d;
+            const savedVer = await databaseService.createVerification({
+              ...d.verification,
+              claimantId: d.verification.claimantId || user?.id,
+              matchId: savedMatch.id,
+            });
+            return {
+              match: savedMatch,
+              verification: savedVer || { ...d.verification, matchId: savedMatch.id },
+            };
+          })
+        );
+        newMatches = persistedPairs.map((p) => p.match);
+        newVerifications = persistedPairs.map((p) => p.verification);
+      }
+
+      updatedMatches = [...newMatches, ...matches];
+      setMatches(updatedMatches);
+      setVerifications((prev) => [...newVerifications, ...prev]);
+    }
+
+    // Reconcile stale statuses on user's items
+    setItems((prev) =>
+      prev.map((item) => {
+        if (!isAdmin && item.reporterId !== user?.id) return item;
+        const hasActiveMatch = updatedMatches.some(
+          (m) =>
+            m.verificationStatus !== 'dismissed' &&
+            (m.lostItemId === item.id || m.foundItemId === item.id)
+        );
+        if (hasActiveMatch && item.status === REPORT_STATUSES.OPEN) {
+          if (databaseService.isConnected) {
+            databaseService.updateItemStatus(item.id, REPORT_STATUSES.MATCH_FOUND).catch(() => {});
+          }
+          return { ...item, status: REPORT_STATUSES.MATCH_FOUND };
+        }
+        if (!hasActiveMatch && item.status === REPORT_STATUSES.MATCH_FOUND) {
+          if (databaseService.isConnected) {
+            databaseService.updateItemStatus(item.id, REPORT_STATUSES.OPEN).catch(() => {});
+          }
+          return { ...item, status: REPORT_STATUSES.OPEN };
+        }
+        return item;
+      })
+    );
+
+    return discoveries.length;
+  }, [isAdmin, items, matches, user?.id]);
+
   const value = useMemo(
     () => {
       const hideLiveUnauth = databaseService.isConnected && !user?.id;
@@ -584,6 +757,8 @@ export function AppDataProvider({ children }) {
         reviewMatch,
         appendMatchMessageLocal,
         sendMatchMessage,
+        startVerificationForMatch,
+        rescanMatches,
         reviewVerification,
         advanceRecoveryStage,
         markNotificationRead,
@@ -610,6 +785,8 @@ export function AppDataProvider({ children }) {
       reviewMatch,
       appendMatchMessageLocal,
       sendMatchMessage,
+      startVerificationForMatch,
+      rescanMatches,
       reviewVerification,
       advanceRecoveryStage,
       markNotificationRead,

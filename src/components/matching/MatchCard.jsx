@@ -29,6 +29,7 @@ export function MatchCard({
   currentUserId,
   messageCount = 0,
   onConfirmAndChat,
+  onStartVerification,
   onDismiss,
   showAdminActions = false,
   onApproveMatch,
@@ -199,7 +200,7 @@ export function MatchCard({
               </button>
             )}
 
-            {verificationId && match.verificationStatus !== 'dismissed' && (
+            {match.verificationStatus !== 'dismissed' && verificationId ? (
               <Link
                 to={`/dashboard/verification/${verificationId}`}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-[#14243A] bg-white px-4 py-2 text-xs font-semibold text-[#14243A] transition-colors hover:bg-[#14243A] hover:text-white"
@@ -207,6 +208,19 @@ export function MatchCard({
                 Ownership Verification
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
+            ) : (
+              !isFinder &&
+              onStartVerification &&
+              match.verificationStatus !== 'dismissed' && (
+                <button
+                  type="button"
+                  onClick={() => onStartVerification(match)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#14243A] bg-white px-4 py-2 text-xs font-semibold text-[#14243A] transition-colors hover:bg-[#14243A] hover:text-white"
+                >
+                  Ownership Verification
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+              )
             )}
           </>
         )}
