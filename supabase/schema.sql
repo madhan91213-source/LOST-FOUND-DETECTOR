@@ -400,13 +400,152 @@ grant select, insert, update, delete on public.recoveries to authenticated;
 grant select, insert, update on public.notifications to authenticated;
 grant select, insert on public.match_messages to authenticated;
 
--- Enable live Postgres changes for match chat when available
+-- Enable live Postgres changes for match chat, notifications, and matches
 do $$
 begin
   alter publication supabase_realtime add table public.match_messages;
 exception
   when duplicate_object or undefined_object then null;
 end $$;
+
+do $$
+begin
+  alter publication supabase_realtime add table public.notifications;
+exception
+  when duplicate_object or undefined_object then null;
+end $$;
+
+do $$
+begin
+  alter publication supabase_realtime add table public.matches;
+exception
+  when duplicate_object or undefined_object then null;
+end $$;
+
+-- Automatically notify the other participant whenever a match chat message is sent
+create or replace function public.notify_on_match_message()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_lost_reporter uuid;
+  v_found_reporter uuid;
+  v_item_name text;
+  v_recipient uuid;
+begin
+  select li.reporter_id, fi.reporter_id, coalesce(li.name, fi.name, 'Matched Item')
+  into v_lost_reporter, v_found_reporter, v_item_name
+  from public.matches m
+  left join public.items li on li.id = m.lost_item_id
+  left join public.items fi on fi.id = m.found_item_id
+  where m.id = new.match_id;
+
+  if v_lost_reporter is not null and new.sender_id <> v_lost_reporter then
+    v_recipient := v_lost_reporter;
+  elsif v_found_reporter is not null and new.sender_id <> v_found_reporter then
+    v_recipient := v_found_reporter;
+  end if;
+
+  if v_recipient is not null then
+    insert into public.notifications (user_id, type, title, message, action_url, read)
+    values (
+      v_recipient,
+      'chat_message',
+      'New Message from ' || coalesce(new.sender_name, 'Member'),
+      v_item_name || ': ' || left(new.body, 140),
+      '/dashboard/matches?chat=' || new.match_id::text,
+      false
+    );
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists on_match_message_created on public.match_messages;
+create trigger on_match_message_created
+  after insert on public.match_messages
+  for each row execute procedure public.notify_on_match_message();
+
+-- Automatically notify the counterparty on new matches and verification/return updates
+create or replace function public.notify_on_match_event()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_lost_reporter uuid;
+  v_found_reporter uuid;
+  v_item_name text;
+  v_actor uuid := auth.uid();
+begin
+  select li.reporter_id, fi.reporter_id, coalesce(li.name, fi.name, 'Matched Item')
+  into v_lost_reporter, v_found_reporter, v_item_name
+  from public.items li
+  full outer join public.items fi on fi.id = new.found_item_id
+  where li.id = new.lost_item_id or fi.id = new.found_item_id
+  limit 1;
+
+  if tg_op = 'INSERT' then
+    if v_lost_reporter is not null and (v_actor is null or v_lost_reporter <> v_actor) then
+      insert into public.notifications (user_id, type, title, message, action_url, read)
+      values (
+        v_lost_reporter,
+        'match_alert',
+        'Potential Match Found (' || new.overall_confidence || '%)',
+        'A found report may match "' || v_item_name || '". Open chat to confirm.',
+        '/dashboard/matches?chat=' || new.id::text,
+        false
+      );
+    end if;
+
+    if v_found_reporter is not null and (v_actor is null or v_found_reporter <> v_actor)
+       and v_found_reporter is distinct from v_lost_reporter then
+      insert into public.notifications (user_id, type, title, message, action_url, read)
+      values (
+        v_found_reporter,
+        'match_alert',
+        'Potential Match Found (' || new.overall_confidence || '%)',
+        'A lost report matched "' || v_item_name || '".',
+        '/dashboard/matches?chat=' || new.id::text,
+        false
+      );
+    end if;
+  elsif tg_op = 'UPDATE' and old.verification_status is distinct from new.verification_status then
+    if new.verification_status = 'verified' and v_lost_reporter is not null then
+      insert into public.notifications (user_id, type, title, message, action_url, read)
+      values (
+        v_lost_reporter,
+        'ownership_confirmed',
+        'Owner Verified — Handover Approved',
+        'Finder verified your ownership for "' || v_item_name || '". Check Recovery Tracking for handover.',
+        '/dashboard/recovery',
+        false
+      );
+    elsif new.verification_status = 'returned' and v_lost_reporter is not null then
+      insert into public.notifications (user_id, type, title, message, action_url, read)
+      values (
+        v_lost_reporter,
+        'item_returned',
+        'Item Returned: ' || v_item_name,
+        'Handover has been confirmed and your recovery case is complete.',
+        '/dashboard/recovery',
+        false
+      );
+    end if;
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists on_match_event_notify on public.matches;
+create trigger on_match_event_notify
+  after insert or update on public.matches
+  for each row execute procedure public.notify_on_match_event();
 
 -- Storage Bucket for Item Photographs
 insert into storage.buckets (id, name, public)

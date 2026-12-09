@@ -244,8 +244,9 @@ export function MatchChatModal({
         </div>
 
         {localOnlyNotice && (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-[11px] text-amber-800">
-            Chat works locally on this browser. Run the updated <code>supabase/schema.sql</code> in Supabase SQL Editor for live two-way sync across accounts.
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-[11px] leading-relaxed text-amber-900">
+            <strong>Action needed for 2-way chat &amp; live notifications:</strong> Run the updated{' '}
+            <code>supabase/schema.sql</code> once in your Supabase SQL Editor so the other user receives live chat messages and bell notifications across devices. Until then, messages stay local to this browser.
           </div>
         )}
 

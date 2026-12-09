@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom';
-import { Bell, CheckCircle2, ShieldAlert, Sparkles, Truck } from 'lucide-react';
+import { Bell, CheckCircle2, MessageSquare, ShieldAlert, Sparkles, Truck } from 'lucide-react';
 import { formatRelativeTime } from '../../utils/formatters';
 
 const TYPE_ICONS = {
   match_alert: { icon: Sparkles, style: 'bg-sky-50 text-sky-700' },
+  chat_message: { icon: MessageSquare, style: 'bg-[#DDF7EC] text-[#0E9F6E]' },
   verification_request: { icon: ShieldAlert, style: 'bg-amber-50 text-amber-700' },
   ownership_confirmed: { icon: CheckCircle2, style: 'bg-[#DDF7EC] text-[#0E9F6E]' },
   recovery_update: { icon: Truck, style: 'bg-slate-100 text-[#14243A]' },
@@ -56,7 +57,7 @@ export function NotificationCard({ notification, onMarkRead }) {
             onClick={() => !notification.read && onMarkRead?.(notification.id)}
             className="rounded-lg bg-[#14243A] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0B1728]"
           >
-            View
+            {notification.type === 'chat_message' ? 'Open Chat' : 'View'}
           </Link>
         )}
       </div>

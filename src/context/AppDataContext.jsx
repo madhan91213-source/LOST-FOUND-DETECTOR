@@ -222,8 +222,32 @@ export function AppDataProvider({ children }) {
     }
 
     hydrateLive();
+
+    const unsubNotifications = databaseService.subscribeToUserNotifications(
+      user.id,
+      (incomingNotif) => {
+        setNotifications((prev) =>
+          prev.some((n) => n.id === incomingNotif.id)
+            ? prev
+            : [incomingNotif, ...prev]
+        );
+      }
+    );
+
+    const unsubMessages = databaseService.subscribeToAllMatchMessages(
+      (incomingMsg) => {
+        setMatchMessages((prev) =>
+          prev.some((m) => m.id === incomingMsg.id)
+            ? prev
+            : [...prev, incomingMsg]
+        );
+      }
+    );
+
     return () => {
       active = false;
+      unsubNotifications?.();
+      unsubMessages?.();
     };
   }, [user?.id, isAdmin]);
 
@@ -486,11 +510,25 @@ export function AppDataProvider({ children }) {
         createdAt: new Date().toISOString(),
       };
 
+      let effectiveMatchId = matchId;
       let syncedToDb = !databaseService.isConnected;
       if (databaseService.isConnected) {
         try {
+          if (String(effectiveMatchId).startsWith('match-')) {
+            const draftMatch = matches.find((m) => m.id === effectiveMatchId);
+            if (draftMatch) {
+              const savedMatch = await databaseService.createMatch(draftMatch);
+              if (savedMatch?.id) {
+                effectiveMatchId = savedMatch.id;
+                createdMessage = { ...createdMessage, matchId: effectiveMatchId };
+                setMatches((prev) =>
+                  prev.map((m) => (m.id === matchId ? savedMatch : m))
+                );
+              }
+            }
+          }
           const saved = await databaseService.createMatchMessage({
-            matchId,
+            matchId: effectiveMatchId,
             senderName: createdMessage.senderName,
             body: check.value,
           });
@@ -506,9 +544,9 @@ export function AppDataProvider({ children }) {
 
       appendMatchMessageLocal(createdMessage);
 
-      const targetMatch = matches.find((m) => m.id === matchId);
+      const targetMatch = matches.find((m) => m.id === effectiveMatchId || m.id === matchId);
       if (targetMatch && targetMatch.verificationStatus === 'not_started') {
-        reviewMatch(matchId, 'owner_confirmed');
+        reviewMatch(targetMatch.id, 'owner_confirmed');
       }
 
       return { message: createdMessage, syncedToDb };

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { CheckCircle2, Info, RefreshCw, Sparkles } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useAppData } from '../../context/AppDataContext';
@@ -24,9 +25,13 @@ export function PotentialMatchesPage() {
     completeMatchReturn,
   } = useAppData();
 
+  const [searchParams, setSearchParams] = useSearchParams();
   const [activeChatMatchId, setActiveChatMatchId] = useState(null);
   const [statusBanner, setStatusBanner] = useState('');
   const [rescanning, setRescanning] = useState(false);
+
+  const urlChatId = searchParams.get('chat');
+  const resolvedChatMatchId = activeChatMatchId || urlChatId;
 
   const enrichedMatches = useMemo(
     () =>
@@ -45,14 +50,21 @@ export function PotentialMatchesPage() {
   }, [matchMessages]);
 
   const activeChatMatch = useMemo(
-    () => enrichedMatches.find((m) => m.id === activeChatMatchId) || null,
-    [enrichedMatches, activeChatMatchId]
+    () => enrichedMatches.find((m) => m.id === resolvedChatMatchId) || null,
+    [enrichedMatches, resolvedChatMatchId]
   );
+
+  const closeChatModal = () => {
+    setActiveChatMatchId(null);
+    if (urlChatId) {
+      setSearchParams({}, { replace: true });
+    }
+  };
 
   const handleDismiss = (matchId) => {
     reviewMatch(matchId, 'dismissed');
-    if (activeChatMatchId === matchId) {
-      setActiveChatMatchId(null);
+    if (resolvedChatMatchId === matchId) {
+      closeChatModal();
     }
     setStatusBanner('Match removed from your potential matches.');
   };
@@ -195,7 +207,7 @@ export function PotentialMatchesPage() {
 
       <MatchChatModal
         open={Boolean(activeChatMatch)}
-        onClose={() => setActiveChatMatchId(null)}
+        onClose={closeChatModal}
         match={activeChatMatch}
         onDismissMatch={handleDismiss}
         onApproveHandover={handleApproveHandover}

@@ -443,4 +443,62 @@ export const databaseService = {
       supabase.removeChannel(channel);
     };
   },
+
+  subscribeToAllMatchMessages(onInsert) {
+    if (!isSupabaseConfigured || !supabase) return () => {};
+    const channel = supabase
+      .channel('all-match-messages')
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'match_messages',
+        },
+        (payload) => {
+          if (payload?.new) {
+            onInsert?.(mapDbMatchMessage(payload.new));
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  },
+
+  subscribeToUserNotifications(userId, onInsert) {
+    if (!isSupabaseConfigured || !supabase || !userId) return () => {};
+    const channel = supabase
+      .channel(`user-notifications-${userId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'notifications',
+          filter: `user_id=eq.${userId}`,
+        },
+        (payload) => {
+          if (payload?.new) {
+            const n = payload.new;
+            onInsert?.({
+              id: n.id,
+              type: n.type,
+              title: n.title,
+              message: n.message,
+              actionUrl: n.action_url,
+              read: n.read,
+              createdAt: n.created_at,
+            });
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  },
 };
