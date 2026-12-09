@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Info, Sparkles } from 'lucide-react';
-import { useAppData } from '../../context/AppDataContext';
+import { useAppData } from '../../hooks/useAppData';
 import { matchingService } from '../../services/matchingService';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { MatchCard } from '../../components/matching/MatchCard';

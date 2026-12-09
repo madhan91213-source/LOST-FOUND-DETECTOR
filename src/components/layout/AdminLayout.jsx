@@ -16,8 +16,8 @@ import {
   Users,
 } from 'lucide-react';
 import { Sidebar } from './Sidebar';
-import { useAuth } from '../../context/AuthContext';
-import { useAppData } from '../../context/AppDataContext';
+import { useAuth } from '../../hooks/useAuth';
+import { useAppData } from '../../hooks/useAppData';
 
 const ADMIN_NAV_ITEMS = [
   { to: '/admin', label: 'Overview', icon: LayoutDashboard, end: true },
@@ -55,6 +55,12 @@ export function AdminLayout() {
 
   return (
     <div className="flex min-h-screen bg-[#F7F9FC]">
+      <a
+        href="#main-content"
+        className="visually-hidden fixed top-3 left-3 z-50 rounded-xl bg-[#14243A] px-4 py-2 text-sm font-semibold text-white shadow-lg"
+      >
+        Skip to main content
+      </a>
       <Sidebar
         items={ADMIN_NAV_ITEMS}
         title="Detective Admin"
@@ -107,7 +113,7 @@ export function AdminLayout() {
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8">
+        <main id="main-content" tabIndex={-1} className="flex-1 p-4 focus:outline-none sm:p-6 lg:p-8">
           <div className="mx-auto max-w-7xl">
             <Outlet />
           </div>

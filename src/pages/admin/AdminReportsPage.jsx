@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Eye, Lock } from 'lucide-react';
-import { useAppData } from '../../context/AppDataContext';
+import { useAppData } from '../../hooks/useAppData';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { SearchBar } from '../../components/common/SearchBar';
 import { DataTable } from '../../components/common/DataTable';

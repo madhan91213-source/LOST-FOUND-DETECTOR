@@ -1,5 +1,5 @@
 import { CheckCircle2, Lock, ShieldCheck, XCircle } from 'lucide-react';
-import { useAppData } from '../../context/AppDataContext';
+import { useAppData } from '../../hooks/useAppData';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { EmptyState } from '../../components/common/EmptyState';

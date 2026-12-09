@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { Menu, SearchCheck, Shield, LayoutDashboard, LogOut, X } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../hooks/useAuth';
 
 export function Navbar() {
   const { isAuthenticated, isAdmin, user, logout } = useAuth();
@@ -94,6 +94,7 @@ export function Navbar() {
           type="button"
           onClick={() => setMobileOpen((prev) => !prev)}
           aria-expanded={mobileOpen}
+          aria-controls="mobile-primary-nav"
           aria-label="Toggle navigation menu"
           className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#E5EAF0] text-[#14243A] md:hidden"
         >
@@ -102,7 +103,7 @@ export function Navbar() {
       </div>
 
       {mobileOpen && (
-        <div className="border-t border-[#E5EAF0] bg-white px-4 py-4 md:hidden">
+        <div id="mobile-primary-nav" className="border-t border-[#E5EAF0] bg-white px-4 py-4 md:hidden">
           <nav aria-label="Mobile" className="flex flex-col gap-2">
             <NavLink to="/" end onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-2 text-sm font-medium text-[#172B45] hover:bg-[#F7F9FC]">
               Home

@@ -10,8 +10,8 @@ import {
   Sparkles,
   Users,
 } from 'lucide-react';
-import { useAppData } from '../../context/AppDataContext';
-import { useAuth } from '../../context/AuthContext';
+import { useAppData } from '../../hooks/useAppData';
+import { useAuth } from '../../hooks/useAuth';
 import { sanitizePublicItem } from '../../services/itemService';
 import { ItemCard } from '../../components/items/ItemCard';
 import { EmptyState } from '../../components/common/EmptyState';

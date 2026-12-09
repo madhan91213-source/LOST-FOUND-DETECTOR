@@ -1,6 +1,6 @@
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, ShieldCheck } from 'lucide-react';
-import { useAppData } from '../../context/AppDataContext';
+import { useAppData } from '../../hooks/useAppData';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { VerificationForm } from '../../components/verification/VerificationForm';

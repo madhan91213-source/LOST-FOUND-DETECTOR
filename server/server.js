@@ -4,19 +4,22 @@ import { env } from './config/env.js';
 import healthRoutes from './routes/healthRoutes.js';
 import itemRoutes from './routes/itemRoutes.js';
 import { errorHandler } from './middleware/errorHandler.js';
+import { applySecurityHeaders, createRateLimiter } from './utils/security.js';
 
 const app = express();
+app.disable('x-powered-by');
+
+const apiRateLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 60 });
 
 // Security headers
 app.use((_req, res, next) => {
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'DENY');
-  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  applySecurityHeaders(res);
   next();
 });
 
 app.use(cors({ origin: env.corsOrigin }));
 app.use(express.json({ limit: '2mb' }));
+app.use('/api', apiRateLimiter.middleware);
 
 app.get('/', (_req, res) => {
   res.json({

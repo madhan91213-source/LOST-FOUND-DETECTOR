@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CheckCircle2, Database, KeyRound, RotateCcw, Sparkles } from 'lucide-react';
-import { useAppData } from '../../context/AppDataContext';
+import { useAppData } from '../../hooks/useAppData';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { apiRequest } from '../../services/apiClient';

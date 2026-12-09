@@ -1,33 +1,27 @@
 import { runCandidateMatching } from '../../server/agents/matchingAgent.js';
 import { analyzeItemDescription } from '../../server/services/aiService.js';
-
-function sanitizePublicRecord(record) {
-  if (!record || typeof record !== 'object') return null;
-  const { privateDetails: _hiddenPrivate, adminReferenceNote: _hiddenNote, ...safe } = record;
-  return safe;
-}
+import { applySecurityHeaders, validateInvestigatePayload } from '../../server/utils/security.js';
 
 export default async function handler(req, res) {
+  applySecurityHeaders(res);
+
   if (req.method !== 'POST') {
     return res.status(405).json({ ok: false, message: 'Method not allowed.' });
   }
 
   try {
-    const { item, candidates = [] } = req.body || {};
-    if (!item || !item.name || !item.type) {
-      return res.status(400).json({
-        ok: false,
-        message: 'Valid item payload (name and type) is required.',
-      });
+    const validated = validateInvestigatePayload(req.body);
+    if (!validated.ok) {
+      return res.status(validated.status).json({ ok: false, message: validated.error });
     }
 
     const [analysis, matches] = await Promise.all([
-      analyzeItemDescription(item),
-      runCandidateMatching(item, candidates.map(sanitizePublicRecord)),
+      analyzeItemDescription(validated.item),
+      runCandidateMatching(validated.item, validated.candidates),
     ]);
 
     return res.status(200).json({ ok: true, data: { analysis, matches } });
-  } catch (err) {
-    return res.status(500).json({ ok: false, message: err.message || 'Internal server error.' });
+  } catch {
+    return res.status(500).json({ ok: false, message: 'Unable to complete match investigation right now.' });
   }
 }

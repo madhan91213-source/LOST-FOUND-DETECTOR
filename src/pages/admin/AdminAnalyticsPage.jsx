@@ -9,7 +9,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { useAppData } from '../../context/AppDataContext';
+import { useAppData } from '../../hooks/useAppData';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { ANALYTICS_SERIES } from '../../utils/demoData';
 

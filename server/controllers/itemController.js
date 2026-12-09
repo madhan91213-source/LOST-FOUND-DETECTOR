@@ -1,15 +1,13 @@
 import { sendSuccess } from '../utils/response.js';
 import { runCandidateMatching } from '../agents/matchingAgent.js';
 import { analyzeItemDescription, answerDetectiveQuery } from '../services/aiService.js';
+import {
+  sanitizePublicRecord,
+  validateAssistantPayload,
+  validateInvestigatePayload,
+} from '../utils/security.js';
 
-/**
- * Strips confidential fields so server responses never leak private details publicly.
- */
-export function sanitizePublicRecord(record) {
-  if (!record || typeof record !== 'object') return null;
-  const { privateDetails: _hiddenPrivate, adminReferenceNote: _hiddenNote, ...safe } = record;
-  return safe;
-}
+export { sanitizePublicRecord };
 
 export async function listPublicItems(_req, res) {
   return sendSuccess(res, {
@@ -20,17 +18,17 @@ export async function listPublicItems(_req, res) {
 
 export async function investigateMatches(req, res, next) {
   try {
-    const { item, candidates = [] } = req.body || {};
-    if (!item || !item.name || !item.type) {
-      return res.status(400).json({
+    const validated = validateInvestigatePayload(req.body);
+    if (!validated.ok) {
+      return res.status(validated.status).json({
         ok: false,
-        message: 'Valid item payload (name and type) is required.',
+        message: validated.error,
       });
     }
 
     const [analysis, matches] = await Promise.all([
-      analyzeItemDescription(item),
-      runCandidateMatching(item, candidates.map(sanitizePublicRecord)),
+      analyzeItemDescription(validated.item),
+      runCandidateMatching(validated.item, validated.candidates),
     ]);
 
     return sendSuccess(res, { analysis, matches });
@@ -41,16 +39,15 @@ export async function investigateMatches(req, res, next) {
 
 export async function queryDetectiveAssistant(req, res, next) {
   try {
-    const { query, items = [] } = req.body || {};
-    if (!query || !String(query).trim()) {
-      return res.status(400).json({
+    const validated = validateAssistantPayload(req.body);
+    if (!validated.ok) {
+      return res.status(validated.status).json({
         ok: false,
-        message: 'Query text is required.',
+        message: validated.error,
       });
     }
 
-    const safeItems = items.map(sanitizePublicRecord).filter(Boolean);
-    const geminiResponse = await answerDetectiveQuery(String(query).trim(), safeItems);
+    const geminiResponse = await answerDetectiveQuery(validated.query, validated.items);
 
     return sendSuccess(res, {
       geminiResponse,

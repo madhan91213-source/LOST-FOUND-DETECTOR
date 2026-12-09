@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, CheckCircle2, MessageSquare, Send, ShieldCheck, Trash2, X } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { StatusBadge } from '../common/StatusBadge';
-import { useAuth } from '../../context/AuthContext';
-import { useAppData } from '../../context/AppDataContext';
+import { useAuth } from '../../hooks/useAuth';
+import { useAppData } from '../../hooks/useAppData';
 import { databaseService } from '../../services/databaseService';
 import { formatDateTime } from '../../utils/formatters';
 

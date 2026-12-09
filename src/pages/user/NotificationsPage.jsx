@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Bell, CheckCheck, Trash2 } from 'lucide-react';
-import { useAppData } from '../../context/AppDataContext';
+import { useAppData } from '../../hooks/useAppData';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { NotificationCard } from '../../components/dashboard/NotificationCard';
 import { EmptyState } from '../../components/common/EmptyState';

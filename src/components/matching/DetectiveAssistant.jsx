@@ -8,8 +8,8 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { useAppData } from '../../context/AppDataContext';
-import { useAuth } from '../../context/AuthContext';
+import { useAppData } from '../../hooks/useAppData';
+import { useAuth } from '../../hooks/useAuth';
 import { runDetectiveAssistantQuery } from '../../services/agentWorkflowService';
 import { sanitizePublicItem } from '../../services/itemService';
 import { apiRequest } from '../../services/apiClient';

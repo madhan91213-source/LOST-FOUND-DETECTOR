@@ -1,10 +1,11 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AppDataContext } from './contextRegistry';
 import { REPORT_STATUSES } from '../utils/constants';
 import { buildVerificationQuestions, runMultiAgentInvestigation } from '../services/agentWorkflowService';
 import { databaseService } from '../services/databaseService';
 import { matchingService } from '../services/matchingService';
 import { apiRequest } from '../services/apiClient';
-import { useAuth } from './AuthContext';
+import { useAuth } from '../hooks/useAuth';
 import {
   DEMO_USERS,
   INITIAL_ITEMS,
@@ -16,7 +17,6 @@ import {
 
 const STORAGE_KEY = 'lfd_app_state_v1';
 const CHAT_FALLBACK_KEY = 'lfd_chat_fallback_v1';
-const AppDataContext = createContext(null);
 
 function loadFallbackChatMessages() {
   try {
@@ -249,7 +249,7 @@ export function AppDataProvider({ children }) {
         if (showSpinner) setItemsLoading(false);
       }
     },
-    [user?.id, isAdmin]
+    [user, isAdmin]
   );
 
   // Hydrate live items & user records from Supabase and keep Realtime synced
@@ -398,7 +398,7 @@ export function AppDataProvider({ children }) {
         });
       }
     },
-    [user?.id]
+    [user]
   );
 
   const addReport = useCallback(
@@ -1331,12 +1331,4 @@ export function AppDataProvider({ children }) {
   );
 
   return <AppDataContext.Provider value={value}>{children}</AppDataContext.Provider>;
-}
-
-export function useAppData() {
-  const ctx = useContext(AppDataContext);
-  if (!ctx) {
-    throw new Error('useAppData must be used inside an AppDataProvider.');
-  }
-  return ctx;
 }

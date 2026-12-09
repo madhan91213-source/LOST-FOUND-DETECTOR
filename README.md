@@ -11,7 +11,7 @@
 ![TailwindCSS](https://img.shields.io/badge/Tailwind_CSS-4-0B1728?style=flat-square&logo=tailwindcss)
 ![Supabase](https://img.shields.io/badge/Supabase-Postgres_%2B_Realtime_%2B_RLS-0E9F6E?style=flat-square&logo=supabase)
 ![Gemini](https://img.shields.io/badge/Gemini_2.5_Flash-Vision_%2B_AI-14243A?style=flat-square)
-![Vitest](https://img.shields.io/badge/Tests-16_Passing-0E9F6E?style=flat-square)
+![Vitest](https://img.shields.io/badge/Tests-25_Passing-0E9F6E?style=flat-square)
 
 ---
 
@@ -155,15 +155,15 @@ flowchart LR
 ├── src/
 │   ├── components/            # Reusable common/, layout/, dashboard/, items/, matching/, verification/
 │   ├── context/               # AuthContext & AppDataContext (Supabase Realtime + localStorage fallback)
-│   ├── hooks/                 # useDebounce, useDocumentTitle
+│   ├── hooks/                 # useAuth, useAppData, useDebounce, useDocumentTitle
 │   ├── pages/                 # public/, auth/, user/, admin/
 │   ├── routes/                # Lazy-loaded AppRoutes & role-aware ProtectedRoute
 │   ├── services/              # agentWorkflowService, apiClient, authService, databaseService,
 │   │                          # geocodingService, itemService, matchingService, storageService, etc.
-│   ├── tests/                 # Vitest suites (4 files, 16 passing tests)
+│   ├── tests/                 # Vitest suites (6 files, 25 passing tests)
 │   └── utils/                 # constants, demoData, formatters, validators
-├── server/                    # Optional standalone Express API + Gemini 2.5 Flash service
-└── vercel.json                # SPA fallback rewrites for client-side React Router routes
+├── server/                    # Standalone Express API, IP rate limiter, payload sanitizer & Gemini AI
+└── vercel.json                # Production security headers + SPA rewrites
 ```
 
 ---
@@ -182,9 +182,9 @@ Open `http://localhost:5173`.
 ### 2. Run Automated Tests, Lint & Build
 
 ```bash
-npm test      # Runs Vitest suite (4 test files, 16 passing tests)
-npm run lint  # Runs oxlint across all 89 source files (0 errors)
-npm run build # Builds optimized production bundle in dist/
+npm test      # Runs Vitest suite (6 test files, 25 passing tests)
+npm run lint  # Runs oxlint across 95 source files (0 warnings, 0 errors)
+npm run build # Builds Rolldown-split production bundle in dist/ (0 chunk warnings)
 ```
 
 ### 3. Run Optional Express API (`server/`)

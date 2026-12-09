@@ -7,7 +7,7 @@ import {
   ShieldCheck,
   Tag,
 } from 'lucide-react';
-import { useAppData } from '../../context/AppDataContext';
+import { useAppData } from '../../hooks/useAppData';
 import { sanitizePublicItem } from '../../services/itemService';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { StatusBadge } from '../../components/common/StatusBadge';

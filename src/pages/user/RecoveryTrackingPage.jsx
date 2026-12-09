@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Calendar, CheckCircle2, FilePlus2, History, MapPin, PackageCheck } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
-import { useAppData } from '../../context/AppDataContext';
+import { useAuth } from '../../hooks/useAuth';
+import { useAppData } from '../../hooks/useAppData';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { RecoveryTimeline } from '../../components/dashboard/RecoveryTimeline';
 import { StatusBadge } from '../../components/common/StatusBadge';

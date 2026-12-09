@@ -1,10 +1,9 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { AuthContext } from './contextRegistry';
 import { authService } from '../services/authService';
 import { databaseService } from '../services/databaseService';
 import { supabase } from '../services/supabaseClient';
 import { USER_ROLES } from '../utils/constants';
-
-const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => authService.getStoredSession());
@@ -111,12 +110,4 @@ export function AuthProvider({ children }) {
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
-}
-
-export function useAuth() {
-  const ctx = useContext(AuthContext);
-  if (!ctx) {
-    throw new Error('useAuth must be used inside an AuthProvider.');
-  }
-  return ctx;
 }

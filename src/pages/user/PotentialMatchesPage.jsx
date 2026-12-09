@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CheckCircle2, History, Info, RefreshCw, Sparkles } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
-import { useAppData } from '../../context/AppDataContext';
+import { useAuth } from '../../hooks/useAuth';
+import { useAppData } from '../../hooks/useAppData';
 import { matchingService } from '../../services/matchingService';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { MatchCard } from '../../components/matching/MatchCard';
