@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { authService } from '../services/authService';
 import { databaseService } from '../services/databaseService';
+import { supabase } from '../services/supabaseClient';
 import { USER_ROLES } from '../utils/constants';
 
 const AuthContext = createContext(null);
@@ -11,14 +12,34 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     if (!authService.isLiveAuth) return;
+    let active = true;
+
     authService
       .syncLiveSession()
       .then((synced) => {
-        setUser(synced);
+        if (active) setUser(synced);
       })
       .catch(() => {
         // Keep current state gracefully
       });
+
+    const subscription = supabase?.auth?.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT') {
+        if (active) setUser(null);
+      } else if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
+        authService
+          .syncLiveSession()
+          .then((synced) => {
+            if (active) setUser(synced);
+          })
+          .catch(() => {});
+      }
+    });
+
+    return () => {
+      active = false;
+      subscription?.data?.subscription?.unsubscribe?.();
+    };
   }, []);
 
   const login = async (credentials) => {

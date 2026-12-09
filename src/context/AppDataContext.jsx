@@ -71,17 +71,13 @@ export function AppDataProvider({ children }) {
   const [users, setUsers] = useState(() => loadLocalState('users', DEMO_USERS));
   const [itemsLoading, setItemsLoading] = useState(databaseService.isConnected);
 
-  // Hydrate live items & user records from Supabase only when authenticated
-  useEffect(() => {
-    if (!databaseService.isConnected) return;
-    if (!user?.id) {
-      return;
-    }
+  const refreshData = useCallback(
+    async ({ showSpinner = true } = {}) => {
+      if (!databaseService.isConnected || !user?.id) {
+        return { items: null, matches: null };
+      }
 
-    let active = true;
-
-    async function hydrateLive() {
-      setItemsLoading(true);
+      if (showSpinner) setItemsLoading(true);
       try {
         const [
           publicList,
@@ -108,8 +104,6 @@ export function AppDataProvider({ children }) {
           isAdmin ? databaseService.fetchAdminProfiles() : Promise.resolve([]),
         ]);
 
-        if (!active) return;
-
         // Merge public_items with user's own items (so reporterId is preserved for My Reports & Recovery Tracking)
         const mergedMap = new Map();
         (publicList || []).forEach((item) => mergedMap.set(item.id, item));
@@ -134,6 +128,26 @@ export function AppDataProvider({ children }) {
             if (m.foundItemId) returnedItemIds.add(m.foundItemId);
           }
         });
+
+        // Close any leftover open/active matches tied to already-returned items
+        reconciledMatches = reconciledMatches.map((m) => {
+          if (
+            m.verificationStatus !== 'returned' &&
+            m.verificationStatus !== 'dismissed' &&
+            (returnedItemIds.has(m.lostItemId) || returnedItemIds.has(m.foundItemId))
+          ) {
+            databaseService.updateMatchStatus(m.id, 'dismissed').catch(() => {});
+            return { ...m, verificationStatus: 'dismissed' };
+          }
+          return m;
+        });
+
+        // Normalize returned items immediately in state regardless of reporterId
+        mergedItems = mergedItems.map((item) =>
+          returnedItemIds.has(item.id) && item.status !== REPORT_STATUSES.RETURNED
+            ? { ...item, status: REPORT_STATUSES.RETURNED }
+            : item
+        );
 
         // Auto-reconcile any missing matches only for non-returned items
         const scanPool = (isAdmin ? mergedItems : (ownList || [])).filter(
@@ -167,7 +181,6 @@ export function AppDataProvider({ children }) {
               };
             })
           );
-          if (!active) return;
           reconciledMatches = [...persistedPairs.map((p) => p.match), ...reconciledMatches];
           reconciledVerifications = [
             ...persistedPairs.map((p) => p.verification),
@@ -178,18 +191,17 @@ export function AppDataProvider({ children }) {
         // Keep user item statuses synchronized with actual active matches
         mergedItems = mergedItems.map((item) => {
           if (item.reporterId !== user.id) return item;
+          if (returnedItemIds.has(item.id)) {
+            if (item.status !== REPORT_STATUSES.RETURNED) {
+              databaseService.updateItemStatus(item.id, REPORT_STATUSES.RETURNED).catch(() => {});
+            }
+            return { ...item, status: REPORT_STATUSES.RETURNED };
+          }
           const itemMatches = reconciledMatches.filter(
             (m) =>
               m.verificationStatus !== 'dismissed' &&
               (m.lostItemId === item.id || m.foundItemId === item.id)
           );
-          if (itemMatches.some((m) => m.verificationStatus === 'returned')) {
-            if (item.status !== REPORT_STATUSES.RETURNED) {
-              databaseService.updateItemStatus(item.id, REPORT_STATUSES.RETURNED).catch(() => {});
-              return { ...item, status: REPORT_STATUSES.RETURNED };
-            }
-            return item;
-          }
           if (itemMatches.some((m) => m.verificationStatus === 'verified')) {
             if (
               item.status !== REPORT_STATUSES.HANDOVER_APPROVED &&
@@ -229,14 +241,26 @@ export function AppDataProvider({ children }) {
         if (isAdmin && Array.isArray(profileList)) {
           setUsers(profileList);
         }
-      } catch {
-        // Keep current state gracefully on transient network failure
-      } finally {
-        if (active) setItemsLoading(false);
-      }
-    }
 
-    hydrateLive();
+        return { items: mergedItems, matches: reconciledMatches };
+      } catch {
+        return { items: null, matches: null };
+      } finally {
+        if (showSpinner) setItemsLoading(false);
+      }
+    },
+    [user?.id, isAdmin]
+  );
+
+  // Hydrate live items & user records from Supabase and keep Realtime synced
+  useEffect(() => {
+    if (!databaseService.isConnected) return;
+    if (!user?.id) return;
+
+    let active = true;
+    queueMicrotask(() => {
+      if (active) refreshData({ showSpinner: true });
+    });
 
     const unsubNotifications = databaseService.subscribeToUserNotifications(
       user.id,
@@ -262,9 +286,27 @@ export function AppDataProvider({ children }) {
     const unsubMatches = databaseService.subscribeToMatches((incomingMatch) => {
       setMatches((prev) => {
         const exists = prev.some((m) => m.id === incomingMatch.id);
-        return exists
+        let updated = exists
           ? prev.map((m) => (m.id === incomingMatch.id ? incomingMatch : m))
           : [incomingMatch, ...prev];
+
+        if (incomingMatch.verificationStatus === 'returned') {
+          updated = updated.map((m) => {
+            if (
+              m.id !== incomingMatch.id &&
+              m.verificationStatus !== 'returned' &&
+              m.verificationStatus !== 'dismissed' &&
+              (m.lostItemId === incomingMatch.lostItemId ||
+                m.foundItemId === incomingMatch.lostItemId ||
+                m.lostItemId === incomingMatch.foundItemId ||
+                m.foundItemId === incomingMatch.foundItemId)
+            ) {
+              return { ...m, verificationStatus: 'dismissed' };
+            }
+            return m;
+          });
+        }
+        return updated;
       });
 
       setItems((prevItems) =>
@@ -301,7 +343,7 @@ export function AppDataProvider({ children }) {
       unsubMessages?.();
       unsubMatches?.();
     };
-  }, [user?.id, isAdmin]);
+  }, [user?.id, refreshData]);
 
   // Persist local state safely across page refreshes when not using live DB
   useEffect(() => {
@@ -816,12 +858,21 @@ export function AppDataProvider({ children }) {
   );
 
   const rescanMatches = useCallback(async () => {
+    let currentItems = items;
+    let currentMatches = matches;
+
+    if (databaseService.isConnected && user?.id) {
+      const fresh = await refreshData({ showSpinner: false });
+      currentItems = fresh.items || items;
+      currentMatches = fresh.matches || matches;
+    }
+
     const returnedIds = new Set(
-      items
+      currentItems
         .filter((i) => i.status === REPORT_STATUSES.RETURNED || i.status === REPORT_STATUSES.CLOSED)
         .map((i) => i.id)
     );
-    matches.forEach((m) => {
+    currentMatches.forEach((m) => {
       if (m.verificationStatus === 'returned') {
         if (m.lostItemId) returnedIds.add(m.lostItemId);
         if (m.foundItemId) returnedIds.add(m.foundItemId);
@@ -829,22 +880,22 @@ export function AppDataProvider({ children }) {
     });
 
     const scanPool = (isAdmin
-      ? items
-      : items.filter((item) => item.reporterId === user?.id)
+      ? currentItems
+      : currentItems.filter((item) => item.reporterId === user?.id)
     ).filter((item) => !returnedIds.has(item.id));
     const discoveries = [];
     scanPool.forEach((ownItem) => {
       const found = runMultiAgentInvestigation(
         ownItem,
-        items,
-        [...matches, ...discoveries.map((d) => d.match)]
+        currentItems,
+        [...currentMatches, ...discoveries.map((d) => d.match)]
       );
       if (found.length > 0) {
         discoveries.push(...found);
       }
     });
 
-    let updatedMatches = matches;
+    let updatedMatches = currentMatches;
     if (discoveries.length > 0) {
       let newMatches = discoveries.map((d) => d.match);
       let newVerifications = discoveries.map((d) => d.verification);
@@ -869,7 +920,7 @@ export function AppDataProvider({ children }) {
         newVerifications = persistedPairs.map((p) => p.verification);
       }
 
-      updatedMatches = [...newMatches, ...matches];
+      updatedMatches = [...newMatches, ...currentMatches];
       setMatches(updatedMatches);
       setVerifications((prev) => [...newVerifications, ...prev]);
     }
@@ -877,10 +928,14 @@ export function AppDataProvider({ children }) {
     // Reconcile stale statuses on user's items
     setItems((prev) =>
       prev.map((item) => {
+        if (returnedIds.has(item.id)) {
+          return { ...item, status: REPORT_STATUSES.RETURNED };
+        }
         if (!isAdmin && item.reporterId !== user?.id) return item;
         const hasActiveMatch = updatedMatches.some(
           (m) =>
             m.verificationStatus !== 'dismissed' &&
+            m.verificationStatus !== 'returned' &&
             (m.lostItemId === item.id || m.foundItemId === item.id)
         );
         if (hasActiveMatch && item.status === REPORT_STATUSES.OPEN) {
@@ -900,7 +955,7 @@ export function AppDataProvider({ children }) {
     );
 
     return discoveries.length;
-  }, [isAdmin, items, matches, user?.id]);
+  }, [isAdmin, items, matches, user?.id, refreshData]);
 
   const updateApprovalGate = useCallback(
     async (match, { nextOwnerConfirmed, nextFinderVerified }) => {
@@ -1101,16 +1156,31 @@ export function AppDataProvider({ children }) {
       const nextStatus = bothCompleted ? 'returned' : 'verified';
 
       setMatches((prev) =>
-        prev.map((m) =>
-          m.id === match.id
-            ? {
-                ...m,
-                verificationStatus: nextStatus,
-                ownerHandovered: nextOwnerHandovered,
-                finderHandovered: nextFinderHandovered,
-              }
-            : m
-        )
+        prev.map((m) => {
+          if (m.id === match.id) {
+            return {
+              ...m,
+              verificationStatus: nextStatus,
+              ownerHandovered: nextOwnerHandovered,
+              finderHandovered: nextFinderHandovered,
+            };
+          }
+          if (
+            bothCompleted &&
+            m.verificationStatus !== 'returned' &&
+            m.verificationStatus !== 'dismissed' &&
+            (m.lostItemId === match.lostItemId ||
+              m.foundItemId === match.lostItemId ||
+              m.lostItemId === match.foundItemId ||
+              m.foundItemId === match.foundItemId)
+          ) {
+            if (databaseService.isConnected) {
+              databaseService.updateMatchStatus(m.id, 'dismissed').catch(() => {});
+            }
+            return { ...m, verificationStatus: 'dismissed' };
+          }
+          return m;
+        })
       );
 
       if (databaseService.isConnected) {
@@ -1199,6 +1269,7 @@ export function AppDataProvider({ children }) {
         users,
         itemsLoading,
         isLiveDatabase: databaseService.isConnected,
+        refreshData,
         addReport,
         updateItemStatus,
         deleteItemReport,
@@ -1233,6 +1304,7 @@ export function AppDataProvider({ children }) {
       matchMessages,
       users,
       itemsLoading,
+      refreshData,
       addReport,
       updateItemStatus,
       deleteItemReport,

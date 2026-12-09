@@ -9,6 +9,7 @@ import {
   Menu,
   PackageCheck,
   PackageSearch,
+  RefreshCw,
   Settings,
   ShieldCheck,
   Sparkles,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react';
 import { Sidebar } from './Sidebar';
 import { useAuth } from '../../context/AuthContext';
+import { useAppData } from '../../context/AppDataContext';
 
 const ADMIN_NAV_ITEMS = [
   { to: '/admin', label: 'Overview', icon: LayoutDashboard, end: true },
@@ -32,8 +34,19 @@ const ADMIN_NAV_ITEMS = [
 
 export function AdminLayout() {
   const { user, logout } = useAuth();
+  const { itemsLoading, refreshData } = useAppData();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const navigate = useNavigate();
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await refreshData?.();
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const handleLogout = () => {
     logout();
@@ -70,13 +83,28 @@ export function AdminLayout() {
             </div>
           </div>
 
-          <Link
-            to="/explore"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5EAF0] bg-[#F7F9FC] px-3 py-1.5 text-xs font-semibold text-[#14243A] hover:border-[#0E9F6E] hover:text-[#0E9F6E]"
-          >
-            Public Site
-            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-          </Link>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={handleRefresh}
+              disabled={refreshing || itemsLoading}
+              aria-label="Refresh admin data"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#E5EAF0] bg-[#F7F9FC] px-3 text-xs font-semibold text-[#14243A] hover:border-[#0E9F6E] hover:text-[#0E9F6E] disabled:opacity-60"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${refreshing || itemsLoading ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              Refresh
+            </button>
+            <Link
+              to="/explore"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5EAF0] bg-[#F7F9FC] px-3 py-1.5 text-xs font-semibold text-[#14243A] hover:border-[#0E9F6E] hover:text-[#0E9F6E]"
+            >
+              Public Site
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          </div>
         </header>
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8">

@@ -8,6 +8,7 @@ import {
   MapPinCheckInside,
   Menu,
   PackageCheck,
+  RefreshCw,
   Search,
   Sparkles,
   UserCircle,
@@ -31,11 +32,21 @@ const USER_NAV_ITEMS = [
 
 export function DashboardLayout() {
   const { user, logout } = useAuth();
-  const { notifications } = useAppData();
+  const { notifications, itemsLoading, refreshData } = useAppData();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const navigate = useNavigate();
 
   const unreadCount = notifications.filter((n) => !n.read).length;
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await refreshData?.();
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const handleLogout = () => {
     logout();
@@ -72,6 +83,20 @@ export function DashboardLayout() {
           </div>
 
           <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={handleRefresh}
+              disabled={refreshing || itemsLoading}
+              title="Refresh reports, matches, and notifications"
+              aria-label="Refresh workspace data"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#E5EAF0] bg-[#F7F9FC] px-3 text-xs font-semibold text-[#14243A] hover:border-[#0E9F6E] hover:text-[#0E9F6E] disabled:opacity-60"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${refreshing || itemsLoading ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              <span className="hidden sm:inline">Refresh</span>
+            </button>
             <Link
               to="/explore"
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5EAF0] bg-[#F7F9FC] px-3 py-1.5 text-xs font-semibold text-[#14243A] hover:border-[#0E9F6E] hover:text-[#0E9F6E]"

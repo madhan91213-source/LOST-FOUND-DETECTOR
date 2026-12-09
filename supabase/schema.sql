@@ -685,6 +685,16 @@ begin
       set status = 'returned'
       where id in (new.lost_item_id, new.found_item_id);
 
+      -- Close any other open candidate matches referencing these completed items
+      update public.matches
+      set verification_status = 'dismissed'
+      where id <> new.id
+        and verification_status not in ('returned', 'dismissed')
+        and (
+          lost_item_id in (new.lost_item_id, new.found_item_id)
+          or found_item_id in (new.lost_item_id, new.found_item_id)
+        );
+
       update public.recoveries
       set current_stage = 5, updated_at = now()
       where item_id in (new.lost_item_id, new.found_item_id);

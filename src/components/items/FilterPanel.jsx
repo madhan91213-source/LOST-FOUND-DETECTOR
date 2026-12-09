@@ -5,6 +5,7 @@ export function FilterPanel({
   filters,
   onChange,
   onReset,
+  hasActiveFilters = false,
   view,
   onViewChange,
   totalCount,
@@ -102,10 +103,14 @@ export function FilterPanel({
           <button
             type="button"
             onClick={onReset}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#E5EAF0] px-3 py-1.5 text-xs font-semibold text-[#64748B] transition-colors hover:bg-[#F7F9FC] hover:text-[#14243A]"
+            className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+              hasActiveFilters
+                ? 'border-[#14243A] bg-[#14243A] text-white hover:bg-[#0B1728]'
+                : 'border-[#E5EAF0] text-[#64748B] hover:bg-[#F7F9FC] hover:text-[#14243A]'
+            }`}
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            Reset Filters
+            Clear All Filters
           </button>
 
           <div className="inline-flex rounded-xl border border-[#E5EAF0] bg-[#F7F9FC] p-0.5" role="group" aria-label="View layout">

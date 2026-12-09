@@ -40,11 +40,36 @@ export function PotentialMatchesPage() {
       includeDismissed: true,
       includeReturned: true,
     });
+    const returnedItemIds = new Set();
+    items.forEach((item) => {
+      if (item.status === 'returned' || item.status === 'closed') {
+        returnedItemIds.add(item.id);
+      }
+    });
+    all.forEach((m) => {
+      if (m.verificationStatus === 'returned') {
+        if (m.lostItemId) returnedItemIds.add(m.lostItemId);
+        if (m.foundItemId) returnedItemIds.add(m.foundItemId);
+      }
+    });
+
     const active = all.filter(
-      (m) => m.verificationStatus !== 'returned' && m.verificationStatus !== 'dismissed'
+      (m) =>
+        m.verificationStatus !== 'returned' &&
+        m.verificationStatus !== 'dismissed' &&
+        !returnedItemIds.has(m.lostItemId) &&
+        !returnedItemIds.has(m.foundItemId) &&
+        m.lostItem?.status !== 'returned' &&
+        m.foundItem?.status !== 'returned'
     );
     const history = all.filter(
-      (m) => m.verificationStatus === 'returned' || m.verificationStatus === 'dismissed'
+      (m) =>
+        m.verificationStatus === 'returned' ||
+        m.verificationStatus === 'dismissed' ||
+        returnedItemIds.has(m.lostItemId) ||
+        returnedItemIds.has(m.foundItemId) ||
+        m.lostItem?.status === 'returned' ||
+        m.foundItem?.status === 'returned'
     );
     return { allMatches: all, activeMatches: active, historyMatches: history };
   }, [matches, items]);
@@ -209,7 +234,7 @@ export function PotentialMatchesPage() {
             className="inline-flex items-center gap-2 rounded-xl border border-[#E5EAF0] bg-white px-4 py-2 text-xs font-semibold text-[#14243A] transition-colors hover:border-[#0E9F6E] hover:text-[#0E9F6E] disabled:opacity-60"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${rescanning ? 'animate-spin' : ''}`} aria-hidden="true" />
-            {rescanning ? 'Scanning...' : 'Re-scan Reports'}
+            {rescanning ? 'Refreshing...' : 'Refresh Matches'}
           </button>
         </div>
       </div>

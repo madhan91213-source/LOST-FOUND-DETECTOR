@@ -27,10 +27,29 @@ export function UserOverviewPage() {
 
   const totalLost = statsSource.filter((i) => i.type === 'lost').length;
   const totalFound = statsSource.filter((i) => i.type === 'found').length;
+  const returnedItemIds = new Set(
+    items
+      .filter((i) => i.status === 'returned' || i.status === 'closed')
+      .map((i) => i.id)
+  );
+  matches.forEach((m) => {
+    if (m.verificationStatus === 'returned') {
+      if (m.lostItemId) returnedItemIds.add(m.lostItemId);
+      if (m.foundItemId) returnedItemIds.add(m.foundItemId);
+    }
+  });
+
   const activeMatches = matches.filter(
-    (m) => m.verificationStatus !== 'dismissed' && m.verificationStatus !== 'returned'
+    (m) =>
+      m.verificationStatus !== 'dismissed' &&
+      m.verificationStatus !== 'returned' &&
+      !returnedItemIds.has(m.lostItemId) &&
+      !returnedItemIds.has(m.foundItemId)
   ).length;
-  const recoveredCount = recoveries.filter((r) => r.currentStage === 5).length;
+  const recoveredCount = Math.max(
+    recoveries.filter((r) => r.currentStage === 5).length,
+    myReports.filter((i) => i.status === 'returned' || i.status === 'closed').length
+  );
 
   return (
     <div className="space-y-8">

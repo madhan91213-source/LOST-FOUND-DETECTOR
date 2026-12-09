@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { PlusCircle } from 'lucide-react';
+import { PlusCircle, RefreshCw } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useAppData } from '../../context/AppDataContext';
 import { filterAndSortItems, sanitizePublicItem } from '../../services/itemService';
@@ -16,14 +16,14 @@ import { EmptyState } from '../../components/common/EmptyState';
 export function ExploreItemsPage() {
   useDocumentTitle('Explore Public Items');
   const { user } = useAuth();
-  const { items } = useAppData();
-  const [searchParams] = useSearchParams();
+  const { items, itemsLoading, refreshData } = useAppData();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const urlType = searchParams.get('type') || 'all';
 
   const [query, setQuery] = useState('');
   const [view, setView] = useState('grid');
-  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [filters, setFilters] = useState({
     type: urlType,
     category: 'all',
@@ -32,16 +32,30 @@ export function ExploreItemsPage() {
     sort: 'latest',
   });
 
-  useEffect(() => {
-    setFilters((prev) => (prev.type === urlType ? prev : { ...prev, type: urlType }));
-  }, [urlType]);
-
   const debouncedQuery = useDebounce(query, 200);
+  const effectiveQuery = query.trim() === '' ? '' : debouncedQuery;
 
-  useEffect(() => {
-    const timer = setTimeout(() => setLoading(false), 180);
-    return () => clearTimeout(timer);
-  }, []);
+  const hasActiveFilters = Boolean(
+    query.trim() ||
+      filters.type !== 'all' ||
+      filters.category !== 'all' ||
+      filters.location.trim() ||
+      filters.date ||
+      filters.sort !== 'latest'
+  );
+
+  const handleFiltersChange = (nextFilters) => {
+    setFilters(nextFilters);
+    if (searchParams.has('type') && nextFilters.type !== urlType) {
+      const nextParams = new URLSearchParams(searchParams);
+      if (nextFilters.type === 'all') {
+        nextParams.delete('type');
+      } else {
+        nextParams.set('type', nextFilters.type);
+      }
+      setSearchParams(nextParams, { replace: true });
+    }
+  };
 
   const filteredItems = useMemo(() => {
     const uid = user?.id;
@@ -55,9 +69,9 @@ export function ExploreItemsPage() {
       .map(sanitizePublicItem);
     return filterAndSortItems(communityItems, {
       ...filters,
-      query: debouncedQuery,
+      query: effectiveQuery,
     });
-  }, [items, user, filters, debouncedQuery]);
+  }, [items, user, filters, effectiveQuery]);
 
   const handleReset = () => {
     setQuery('');
@@ -68,6 +82,18 @@ export function ExploreItemsPage() {
       date: '',
       sort: 'latest',
     });
+    if (searchParams.toString()) {
+      setSearchParams({}, { replace: true });
+    }
+  };
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await refreshData?.();
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   return (
@@ -81,6 +107,15 @@ export function ExploreItemsPage() {
         </div>
 
         <div className="flex flex-wrap gap-2.5">
+          <button
+            type="button"
+            onClick={handleRefresh}
+            disabled={refreshing || itemsLoading}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5EAF0] bg-white px-3.5 py-2.5 text-sm font-semibold text-[#14243A] hover:border-[#0E9F6E] hover:text-[#0E9F6E] disabled:opacity-60"
+          >
+            <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
+            Refresh
+          </button>
           <Link
             to="/dashboard/report-lost"
             className="inline-flex items-center gap-1.5 rounded-xl bg-[#0E9F6E] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0B875D]"
@@ -101,8 +136,9 @@ export function ExploreItemsPage() {
         <SearchBar value={query} onChange={setQuery} />
         <FilterPanel
           filters={filters}
-          onChange={setFilters}
+          onChange={handleFiltersChange}
           onReset={handleReset}
+          hasActiveFilters={hasActiveFilters}
           view={view}
           onViewChange={setView}
           totalCount={filteredItems.length}
@@ -110,22 +146,40 @@ export function ExploreItemsPage() {
       </div>
 
       <div className="mt-8">
-        {loading ? (
+        {itemsLoading && items.length === 0 ? (
           <LoadingSkeleton count={6} />
         ) : filteredItems.length === 0 ? (
-          <EmptyState
-            title="No matching reports found"
-            description="No public lost or found listings match your current search filters. Try broadening your location or category."
-            action={
-              <button
-                type="button"
-                onClick={handleReset}
-                className="rounded-xl bg-[#14243A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0B1728]"
-              >
-                Clear All Filters
-              </button>
-            }
-          />
+          hasActiveFilters ? (
+            <EmptyState
+              title="No matching reports found"
+              description="No public lost or found listings match your current search filters. Try clearing or broadening your filters."
+              action={
+                <button
+                  type="button"
+                  onClick={handleReset}
+                  className="rounded-xl bg-[#14243A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0B1728]"
+                >
+                  Clear All Filters
+                </button>
+              }
+            />
+          ) : (
+            <EmptyState
+              title="No open community listings right now"
+              description="Active lost and found items submitted by other community members will appear here once posted."
+              action={
+                <button
+                  type="button"
+                  onClick={handleRefresh}
+                  disabled={refreshing}
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#0E9F6E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0B875D] disabled:opacity-60"
+                >
+                  <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
+                  Refresh Listings
+                </button>
+              }
+            />
+          )
         ) : view === 'map' ? (
           <ItemsClusterMap items={filteredItems} />
         ) : view === 'grid' ? (
