@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, MessageSquare, Send, ShieldCheck, Trash2 } from 'lucide-react';
+import { Check, CheckCircle2, MessageSquare, Send, ShieldCheck, Trash2, X } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { StatusBadge } from '../common/StatusBadge';
 import { useAuth } from '../../context/AuthContext';
@@ -27,7 +27,9 @@ export function MatchChatModal({
   const [sending, setSending] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [error, setError] = useState('');
+  const [localOnlyNotice, setLocalOnlyNotice] = useState(false);
   const endRef = useRef(null);
+  const inputRef = useRef(null);
 
   const matchId = match?.id;
   const threadMessages = useMemo(() => {
@@ -66,16 +68,15 @@ export function MatchChatModal({
       try {
         const rows = await databaseService.fetchMatchMessages(match.id);
         if (!active) return;
+        setLocalOnlyNotice(false);
         rows.forEach((row) => appendMatchMessageLocal(row));
       } catch (err) {
         if (!active) return;
-        const msg = err?.message || '';
-        if (msg.toLowerCase().includes('match_messages')) {
-          setError(
-            'Chat table (public.match_messages) is not yet created in Supabase. Run the updated supabase/schema.sql in your Supabase SQL Editor.'
-          );
+        const msg = String(err?.message || '').toLowerCase();
+        if (msg.includes('match_messages') || msg.includes('uuid')) {
+          setLocalOnlyNotice(true);
         } else {
-          setError(msg || 'Unable to load chat messages right now.');
+          setError(err?.message || 'Unable to load chat history.');
         }
       } finally {
         if (active) setLoadingHistory(false);
@@ -97,7 +98,10 @@ export function MatchChatModal({
   useEffect(() => {
     if (open) {
       endRef.current?.scrollIntoView({ behavior: 'smooth' });
+      const timer = setTimeout(() => inputRef.current?.focus(), 60);
+      return () => clearTimeout(timer);
     }
+    return undefined;
   }, [open, threadMessages.length]);
 
   if (!match) return null;
@@ -108,7 +112,10 @@ export function MatchChatModal({
     setError('');
     setSending(true);
     try {
-      await sendMatchMessage(match.id, draft, user);
+      const result = await sendMatchMessage(match.id, draft, user);
+      if (result && result.syncedToDb === false && isLiveDatabase) {
+        setLocalOnlyNotice(true);
+      }
       setDraft('');
     } catch (err) {
       setError(err?.message || 'Unable to send message.');
@@ -236,6 +243,12 @@ export function MatchChatModal({
           <div ref={endRef} />
         </div>
 
+        {localOnlyNotice && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-[11px] text-amber-800">
+            Chat works locally on this browser. Run the updated <code>supabase/schema.sql</code> in Supabase SQL Editor for live two-way sync across accounts.
+          </div>
+        )}
+
         {error && (
           <div
             role="alert"
@@ -252,6 +265,7 @@ export function MatchChatModal({
               Write a message to {counterpartyName}
             </label>
             <input
+              ref={inputRef}
               id="match-chat-input"
               type="text"
               value={draft}
@@ -276,7 +290,7 @@ export function MatchChatModal({
 
         {/* Footer quick actions */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5EAF0] pt-3">
-          {onDismissMatch && match.verificationStatus !== 'returned' ? (
+          {!isFinder && onDismissMatch && match.verificationStatus !== 'returned' ? (
             <button
               type="button"
               onClick={() => {
@@ -286,27 +300,50 @@ export function MatchChatModal({
               className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-              {isFinder ? 'Not Genuine — Remove' : "It's Not Mine — Remove Match"}
+              It&apos;s Not Mine — Remove Match
             </button>
           ) : (
             <span />
           )}
 
           {isFinder &&
-            onApproveHandover &&
             match.verificationStatus !== 'verified' &&
             match.verificationStatus !== 'returned' && (
-              <button
-                type="button"
-                onClick={() => {
-                  onApproveHandover(match);
-                  onClose?.();
-                }}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0E9F6E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0B875D]"
+              <div
+                className="flex flex-wrap items-center gap-2 rounded-xl border border-[#E5EAF0] bg-[#F7F9FC] px-3 py-1.5"
+                role="group"
+                aria-label="Owner Verification"
               >
-                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                Genuine — Proceed to Handover
-              </button>
+                <span className="text-xs font-semibold text-[#14243A]">
+                  Owner Verification:
+                </span>
+                {onApproveHandover && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onApproveHandover(match);
+                      onClose?.();
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#0E9F6E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0B875D]"
+                  >
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    Verify &amp; Proceed
+                  </button>
+                )}
+                {onDismissMatch && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onDismissMatch(match.id);
+                      onClose?.();
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    Reject Match
+                  </button>
+                )}
+              </div>
             )}
 
           {isFinder && onCompleteReturn && match.verificationStatus === 'verified' && (

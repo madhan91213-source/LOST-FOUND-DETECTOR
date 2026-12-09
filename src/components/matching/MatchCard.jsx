@@ -1,6 +1,15 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Sparkles, ArrowRight, ShieldCheck, MessageSquare, Trash2, CheckCircle2 } from 'lucide-react';
+import {
+  Sparkles,
+  ArrowRight,
+  ShieldCheck,
+  MessageSquare,
+  Trash2,
+  CheckCircle2,
+  Check,
+  X,
+} from 'lucide-react';
 import { StatusBadge } from '../common/StatusBadge';
 import { formatDate } from '../../utils/formatters';
 
@@ -152,11 +161,11 @@ export function MatchCard({
           </>
         ) : (
           <>
-            {onDismiss && match.verificationStatus !== 'dismissed' && !isReturned && (
+            {!isFinder && onDismiss && match.verificationStatus !== 'dismissed' && !isReturned && (
               confirmingRemove ? (
                 <div className="flex flex-wrap items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5">
                   <span className="text-xs font-semibold text-rose-800">
-                    {isFinder ? 'Not genuine claimant? Remove match?' : 'Not your item? Remove this match?'}
+                    Not your item? Remove this match?
                   </span>
                   <button
                     type="button"
@@ -183,7 +192,7 @@ export function MatchCard({
                   className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3.5 py-2 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-50"
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  {isFinder ? 'Not Genuine — Remove' : "It's Not Mine — Remove"}
+                  It&apos;s Not Mine — Remove
                 </button>
               )
             )}
@@ -203,16 +212,44 @@ export function MatchCard({
               </button>
             )}
 
-            {isFinder && onApproveHandover && !isVerifiedHandover && !isReturned && match.verificationStatus !== 'dismissed' && (
-              <button
-                type="button"
-                onClick={() => onApproveHandover(match)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0E9F6E] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0B875D]"
-              >
-                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                Genuine — Proceed to Handover
-              </button>
-            )}
+            {isFinder &&
+              !isVerifiedHandover &&
+              !isReturned &&
+              match.verificationStatus !== 'dismissed' && (
+                <div
+                  className="inline-flex items-center gap-2 rounded-xl border border-[#E5EAF0] bg-[#F7F9FC] px-3 py-1.5"
+                  role="group"
+                  aria-label="Owner Verification"
+                >
+                  <span className="text-xs font-semibold text-[#14243A]">
+                    Owner Verification:
+                  </span>
+                  {onApproveHandover && (
+                    <button
+                      type="button"
+                      onClick={() => onApproveHandover(match)}
+                      aria-label="Verify owner and proceed"
+                      title="Genuine owner — approve and proceed"
+                      className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#0E9F6E] px-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#0B875D]"
+                    >
+                      <Check className="h-4 w-4" aria-hidden="true" />
+                      Verify
+                    </button>
+                  )}
+                  {onDismiss && (
+                    <button
+                      type="button"
+                      onClick={() => onDismiss(match.id)}
+                      aria-label="Reject claim and remove match"
+                      title="Not genuine — remove match"
+                      className="inline-flex h-8 items-center gap-1 rounded-lg bg-rose-600 px-2.5 text-xs font-semibold text-white transition-colors hover:bg-rose-700"
+                    >
+                      <X className="h-4 w-4" aria-hidden="true" />
+                      Reject
+                    </button>
+                  )}
+                </div>
+              )}
 
             {isFinder && onCompleteReturn && isVerifiedHandover && (
               <button

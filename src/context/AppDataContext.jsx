@@ -15,7 +15,29 @@ import {
 } from '../utils/demoData';
 
 const STORAGE_KEY = 'lfd_app_state_v1';
+const CHAT_FALLBACK_KEY = 'lfd_chat_fallback_v1';
 const AppDataContext = createContext(null);
+
+function loadFallbackChatMessages() {
+  try {
+    const raw = localStorage.getItem(CHAT_FALLBACK_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveFallbackChatMessage(message) {
+  try {
+    const existing = loadFallbackChatMessages();
+    if (existing.some((m) => m.id === message.id)) return;
+    localStorage.setItem(CHAT_FALLBACK_KEY, JSON.stringify([...existing, message]));
+  } catch {
+    // Ignore storage quota errors gracefully
+  }
+}
 
 function loadLocalState(key, fallback) {
   if (databaseService.isConnected) return [];
@@ -176,12 +198,19 @@ export function AppDataProvider({ children }) {
           return item;
         });
 
+        const fallbackMsgs = loadFallbackChatMessages();
+        const mergedMsgMap = new Map();
+        (msgList || []).forEach((m) => mergedMsgMap.set(m.id, m));
+        fallbackMsgs.forEach((m) => {
+          if (!mergedMsgMap.has(m.id)) mergedMsgMap.set(m.id, m);
+        });
+
         setItems(mergedItems);
         setNotifications(notifList || []);
         setMatches(reconciledMatches);
         setVerifications(reconciledVerifications);
         setRecoveries(recList || []);
-        setMatchMessages(msgList || []);
+        setMatchMessages(Array.from(mergedMsgMap.values()));
         if (isAdmin && Array.isArray(profileList)) {
           setUsers(profileList);
         }
@@ -457,14 +486,21 @@ export function AppDataProvider({ children }) {
         createdAt: new Date().toISOString(),
       };
 
+      let syncedToDb = !databaseService.isConnected;
       if (databaseService.isConnected) {
-        const saved = await databaseService.createMatchMessage({
-          matchId,
-          senderName: createdMessage.senderName,
-          body: check.value,
-        });
-        if (saved) {
-          createdMessage = saved;
+        try {
+          const saved = await databaseService.createMatchMessage({
+            matchId,
+            senderName: createdMessage.senderName,
+            body: check.value,
+          });
+          if (saved) {
+            createdMessage = saved;
+            syncedToDb = true;
+          }
+        } catch (err) {
+          console.warn('Chat fallback local save (Supabase message sync skipped):', err?.message || err);
+          saveFallbackChatMessage(createdMessage);
         }
       }
 
@@ -475,7 +511,7 @@ export function AppDataProvider({ children }) {
         reviewMatch(matchId, 'owner_confirmed');
       }
 
-      return createdMessage;
+      return { message: createdMessage, syncedToDb };
     },
     [user?.id, user?.fullName, matches, appendMatchMessageLocal, reviewMatch]
   );
