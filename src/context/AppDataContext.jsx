@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { REPORT_STATUSES } from '../utils/constants';
 import { runMultiAgentInvestigation } from '../services/agentWorkflowService';
 import { databaseService } from '../services/databaseService';
+import { matchingService } from '../services/matchingService';
 import { apiRequest } from '../services/apiClient';
 import { useAuth } from './AuthContext';
 import {
@@ -42,6 +43,9 @@ export function AppDataProvider({ children }) {
   const [notifications, setNotifications] = useState(() =>
     loadLocalState('notifications', INITIAL_NOTIFICATIONS)
   );
+  const [matchMessages, setMatchMessages] = useState(() =>
+    loadLocalState('matchMessages', [])
+  );
   const [users, setUsers] = useState(() => loadLocalState('users', DEMO_USERS));
   const [itemsLoading, setItemsLoading] = useState(databaseService.isConnected);
 
@@ -57,18 +61,27 @@ export function AppDataProvider({ children }) {
     async function hydrateLive() {
       setItemsLoading(true);
       try {
-        const [publicList, ownList, notifList, matchList, verList, recList, profileList] =
-          await Promise.all([
-            databaseService.fetchPublicItems(),
-            isAdmin
-              ? databaseService.fetchAdminItems()
-              : databaseService.fetchUserItems(user.id),
-            databaseService.fetchUserNotifications(user.id),
-            databaseService.fetchMatches(),
-            databaseService.fetchVerifications(),
-            databaseService.fetchRecoveries(),
-            isAdmin ? databaseService.fetchAdminProfiles() : Promise.resolve([]),
-          ]);
+        const [
+          publicList,
+          ownList,
+          notifList,
+          matchList,
+          verList,
+          recList,
+          msgList,
+          profileList,
+        ] = await Promise.all([
+          databaseService.fetchPublicItems(),
+          isAdmin
+            ? databaseService.fetchAdminItems()
+            : databaseService.fetchUserItems(user.id),
+          databaseService.fetchUserNotifications(user.id),
+          databaseService.fetchMatches(),
+          databaseService.fetchVerifications(),
+          databaseService.fetchRecoveries(),
+          databaseService.fetchAllMatchMessages(),
+          isAdmin ? databaseService.fetchAdminProfiles() : Promise.resolve([]),
+        ]);
 
         if (!active) return;
 
@@ -85,6 +98,7 @@ export function AppDataProvider({ children }) {
         setMatches(matchList || []);
         setVerifications(verList || []);
         setRecoveries(recList || []);
+        setMatchMessages(msgList || []);
         if (isAdmin && Array.isArray(profileList)) {
           setUsers(profileList);
         }
@@ -107,12 +121,20 @@ export function AppDataProvider({ children }) {
     try {
       localStorage.setItem(
         STORAGE_KEY,
-        JSON.stringify({ items, matches, verifications, recoveries, notifications, users })
+        JSON.stringify({
+          items,
+          matches,
+          verifications,
+          recoveries,
+          notifications,
+          matchMessages,
+          users,
+        })
       );
     } catch {
       // Ignore storage quota errors gracefully
     }
-  }, [items, matches, verifications, recoveries, notifications, users]);
+  }, [items, matches, verifications, recoveries, notifications, matchMessages, users]);
 
   const resetDemoData = useCallback(() => {
     if (databaseService.isConnected) return;
@@ -122,6 +144,7 @@ export function AppDataProvider({ children }) {
     setVerifications(INITIAL_VERIFICATIONS);
     setRecoveries(INITIAL_RECOVERIES);
     setNotifications(INITIAL_NOTIFICATIONS);
+    setMatchMessages([]);
     setUsers(DEMO_USERS);
   }, []);
 
@@ -175,7 +198,7 @@ export function AppDataProvider({ children }) {
         // Client multi-agent engine handles seamless deterministic matching if API is offline
       });
 
-      const discovered = runMultiAgentInvestigation(persistedItem, items);
+      const discovered = runMultiAgentInvestigation(persistedItem, items, matches);
       const newItem =
         discovered.length > 0
           ? { ...persistedItem, status: REPORT_STATUSES.MATCH_FOUND }
@@ -230,7 +253,7 @@ export function AppDataProvider({ children }) {
 
       return { report: newItem, discoveredMatches: discovered };
     },
-    [items, addNotification]
+    [items, matches, addNotification]
   );
 
   const updateItemStatus = useCallback((itemId, nextStatus) => {
@@ -297,16 +320,82 @@ export function AppDataProvider({ children }) {
     [verifications, addNotification]
   );
 
-  const reviewMatch = useCallback((matchId, decision) => {
-    setMatches((prev) =>
-      prev.map((m) =>
+  const reviewMatch = useCallback(
+    (matchId, decision) => {
+      const targetMatch = matches.find((m) => m.id === matchId);
+      const nextMatches = matches.map((m) =>
         m.id === matchId ? { ...m, verificationStatus: decision } : m
-      )
-    );
-    if (databaseService.isConnected) {
-      databaseService.updateMatchStatus(matchId, decision).catch(() => {});
-    }
+      );
+      setMatches(nextMatches);
+
+      if (databaseService.isConnected) {
+        databaseService.updateMatchStatus(matchId, decision).catch(() => {});
+      }
+
+      if (decision === 'dismissed' && targetMatch) {
+        const affectedItemIds = [targetMatch.lostItemId, targetMatch.foundItemId].filter(Boolean);
+        affectedItemIds.forEach((itemId) => {
+          const item = items.find((i) => i.id === itemId);
+          const hasOtherActiveMatch = nextMatches.some(
+            (m) =>
+              m.verificationStatus !== 'dismissed' &&
+              (m.lostItemId === itemId || m.foundItemId === itemId)
+          );
+          if (item && item.status === REPORT_STATUSES.MATCH_FOUND && !hasOtherActiveMatch) {
+            updateItemStatus(itemId, REPORT_STATUSES.OPEN);
+          }
+        });
+      }
+    },
+    [matches, items, updateItemStatus]
+  );
+
+  const appendMatchMessageLocal = useCallback((incoming) => {
+    if (!incoming?.id) return;
+    setMatchMessages((prev) => {
+      if (prev.some((msg) => msg.id === incoming.id)) return prev;
+      return [...prev, incoming];
+    });
   }, []);
+
+  const sendMatchMessage = useCallback(
+    async (matchId, rawBody, currentUser) => {
+      const check = matchingService.validateChatMessage(rawBody);
+      if (!check.valid) {
+        throw new Error(check.error);
+      }
+
+      let createdMessage = {
+        id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        matchId,
+        senderId: currentUser?.id || user?.id || 'usr-101',
+        senderName: currentUser?.fullName || user?.fullName || 'Community Member',
+        body: check.value,
+        createdAt: new Date().toISOString(),
+      };
+
+      if (databaseService.isConnected) {
+        const saved = await databaseService.createMatchMessage({
+          matchId,
+          senderName: createdMessage.senderName,
+          body: check.value,
+        });
+        if (saved) {
+          createdMessage = saved;
+        }
+      }
+
+      appendMatchMessageLocal(createdMessage);
+
+      const targetMatch = matches.find((m) => m.id === matchId);
+      if (targetMatch && targetMatch.verificationStatus === 'not_started') {
+        reviewMatch(matchId, 'owner_confirmed');
+      }
+
+      return createdMessage;
+    },
+    [user?.id, user?.fullName, matches, appendMatchMessageLocal, reviewMatch]
+  );
 
   const reviewVerification = useCallback(
     (verificationId, approved) => {
@@ -484,6 +573,7 @@ export function AppDataProvider({ children }) {
         verifications: hideLiveUnauth ? [] : verifications,
         recoveries: hideLiveUnauth ? [] : recoveries,
         notifications: hideLiveUnauth ? [] : notifications,
+        matchMessages: hideLiveUnauth ? [] : matchMessages,
         users,
         itemsLoading,
         isLiveDatabase: databaseService.isConnected,
@@ -492,6 +582,8 @@ export function AppDataProvider({ children }) {
         deleteItemReport,
         submitVerificationAnswers,
         reviewMatch,
+        appendMatchMessageLocal,
+        sendMatchMessage,
         reviewVerification,
         advanceRecoveryStage,
         markNotificationRead,
@@ -508,6 +600,7 @@ export function AppDataProvider({ children }) {
       verifications,
       recoveries,
       notifications,
+      matchMessages,
       users,
       itemsLoading,
       addReport,
@@ -515,6 +608,8 @@ export function AppDataProvider({ children }) {
       deleteItemReport,
       submitVerificationAnswers,
       reviewMatch,
+      appendMatchMessageLocal,
+      sendMatchMessage,
       reviewVerification,
       advanceRecoveryStage,
       markNotificationRead,

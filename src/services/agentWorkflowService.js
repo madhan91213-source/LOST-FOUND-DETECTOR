@@ -159,9 +159,15 @@ export function buildVerificationQuestions(foundItem) {
 /**
  * Orchestrates all 4 agents for a newly submitted Lost or Found report against opposite-type items.
  */
-export function runMultiAgentInvestigation(newItem, allItems) {
+export function runMultiAgentInvestigation(newItem, allItems, existingMatches = []) {
   const targetType =
     newItem.type === REPORT_TYPES.LOST ? REPORT_TYPES.FOUND : REPORT_TYPES.LOST;
+
+  const dismissedPairs = new Set(
+    (existingMatches || [])
+      .filter((m) => m.verificationStatus === 'dismissed')
+      .map((m) => `${m.lostItemId}::${m.foundItemId}`)
+  );
 
   const candidates = allItems.filter(
     (candidate) => candidate.id !== newItem.id && candidate.type === targetType
@@ -172,6 +178,10 @@ export function runMultiAgentInvestigation(newItem, allItems) {
   for (const candidate of candidates) {
     const lostItem = newItem.type === REPORT_TYPES.LOST ? newItem : candidate;
     const foundItem = newItem.type === REPORT_TYPES.FOUND ? newItem : candidate;
+
+    if (dismissedPairs.has(`${lostItem.id}::${foundItem.id}`)) {
+      continue;
+    }
 
     const visual = runVisualAttributeAgent(lostItem, foundItem);
     const semantic = runDescriptionAgent(lostItem, foundItem);

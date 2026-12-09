@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Sparkles, ArrowRight, ShieldCheck } from 'lucide-react';
+import { Sparkles, ArrowRight, ShieldCheck, MessageSquare, Trash2, CheckCircle2 } from 'lucide-react';
 import { StatusBadge } from '../common/StatusBadge';
 import { formatDate } from '../../utils/formatters';
 
@@ -22,8 +23,29 @@ function ScoreBar({ label, score }) {
   );
 }
 
-export function MatchCard({ match, verificationId, onDismiss, showAdminActions = false, onApproveMatch }) {
+export function MatchCard({
+  match,
+  verificationId,
+  currentUserId,
+  messageCount = 0,
+  onConfirmAndChat,
+  onDismiss,
+  showAdminActions = false,
+  onApproveMatch,
+}) {
   const { lostItem, foundItem } = match;
+  const [confirmingRemove, setConfirmingRemove] = useState(false);
+
+  const isFinder = Boolean(foundItem.reporterId && foundItem.reporterId === currentUserId);
+  const chatButtonLabel = isFinder
+    ? messageCount > 0
+      ? `Chat with Owner (${messageCount})`
+      : 'Chat with Owner'
+    : match.verificationStatus === 'owner_confirmed' || messageCount > 0
+      ? messageCount > 0
+        ? `Chat with Finder (${messageCount})`
+        : 'Chat with Finder'
+      : "Yes, That's Mine — Chat with Finder";
 
   return (
     <article className="rounded-2xl border border-[#E5EAF0] bg-white p-5 shadow-xs transition-shadow hover:shadow-md">
@@ -127,20 +149,62 @@ export function MatchCard({ match, verificationId, onDismiss, showAdminActions =
         ) : (
           <>
             {onDismiss && match.verificationStatus !== 'dismissed' && (
+              confirmingRemove ? (
+                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5">
+                  <span className="text-xs font-semibold text-rose-800">
+                    Not your item? Remove this match?
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmingRemove(false);
+                      onDismiss(match.id);
+                    }}
+                    className="rounded-lg bg-rose-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-rose-700"
+                  >
+                    Yes, Remove
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmingRemove(false)}
+                    className="rounded-lg border border-rose-200 bg-white px-2.5 py-1 text-xs font-semibold text-[#64748B] hover:text-[#14243A]"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmingRemove(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3.5 py-2 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-50"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  It&apos;s Not Mine — Remove
+                </button>
+              )
+            )}
+
+            {onConfirmAndChat && match.verificationStatus !== 'dismissed' && (
               <button
                 type="button"
-                onClick={() => onDismiss(match.id)}
-                className="rounded-xl border border-[#E5EAF0] bg-white px-3.5 py-2 text-xs font-semibold text-[#64748B] hover:bg-slate-50 hover:text-[#14243A]"
+                onClick={() => onConfirmAndChat(match)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0E9F6E] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0B875D]"
               >
-                Not My Item
+                {match.verificationStatus === 'owner_confirmed' || isFinder ? (
+                  <MessageSquare className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                )}
+                {chatButtonLabel}
               </button>
             )}
+
             {verificationId && match.verificationStatus !== 'dismissed' && (
               <Link
                 to={`/dashboard/verification/${verificationId}`}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0E9F6E] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0B875D]"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#14243A] bg-white px-4 py-2 text-xs font-semibold text-[#14243A] transition-colors hover:bg-[#14243A] hover:text-white"
               >
-                Proceed to Ownership Verification
+                Ownership Verification
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             )}

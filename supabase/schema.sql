@@ -144,6 +144,19 @@ create table if not exists public.notifications (
   created_at timestamptz not null default now()
 );
 
+-- 7. Direct Owner <-> Finder Match Chat Messages
+create table if not exists public.match_messages (
+  id uuid primary key default gen_random_uuid(),
+  match_id uuid not null references public.matches(id) on delete cascade,
+  sender_id uuid not null references public.profiles(id) on delete cascade,
+  sender_name text not null,
+  body text not null check (char_length(trim(body)) between 1 and 1000),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists match_messages_match_id_created_idx
+  on public.match_messages (match_id, created_at asc);
+
 -- Enable Row Level Security
 alter table public.profiles enable row level security;
 alter table public.items enable row level security;
@@ -151,6 +164,7 @@ alter table public.matches enable row level security;
 alter table public.verifications enable row level security;
 alter table public.recoveries enable row level security;
 alter table public.notifications enable row level security;
+alter table public.match_messages enable row level security;
 
 create or replace function public.is_admin()
 returns boolean
@@ -273,6 +287,38 @@ create policy "Authenticated users insert notifications"
   to authenticated
   with check (user_id = auth.uid() or public.is_admin());
 
+-- Match Messages RLS (strictly limited to the lost/found reporters of that match or admins)
+drop policy if exists "Match participants and admins read messages" on public.match_messages;
+create policy "Match participants and admins read messages"
+  on public.match_messages for select
+  to authenticated
+  using (
+    public.is_admin()
+    or exists (
+      select 1
+      from public.matches m
+      join public.items i on (i.id = m.lost_item_id or i.id = m.found_item_id)
+      where m.id = match_id and i.reporter_id = (select auth.uid())
+    )
+  );
+
+drop policy if exists "Match participants and admins send messages" on public.match_messages;
+create policy "Match participants and admins send messages"
+  on public.match_messages for insert
+  to authenticated
+  with check (
+    sender_id = (select auth.uid())
+    and (
+      public.is_admin()
+      or exists (
+        select 1
+        from public.matches m
+        join public.items i on (i.id = m.lost_item_id or i.id = m.found_item_id)
+        where m.id = match_id and i.reporter_id = (select auth.uid())
+      )
+    )
+  );
+
 -- Explicit Data API table privileges (required alongside RLS)
 grant usage on schema public to anon, authenticated;
 revoke select on public.public_items from anon;
@@ -283,6 +329,15 @@ grant select, insert, update, delete on public.matches to authenticated;
 grant select, insert, update, delete on public.verifications to authenticated;
 grant select, insert, update, delete on public.recoveries to authenticated;
 grant select, insert, update on public.notifications to authenticated;
+grant select, insert on public.match_messages to authenticated;
+
+-- Enable live Postgres changes for match chat when available
+do $$
+begin
+  alter publication supabase_realtime add table public.match_messages;
+exception
+  when duplicate_object or undefined_object then null;
+end $$;
 
 -- Storage Bucket for Item Photographs
 insert into storage.buckets (id, name, public)

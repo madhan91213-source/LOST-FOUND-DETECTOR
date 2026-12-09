@@ -76,6 +76,17 @@ function mapDbRecovery(row) {
   };
 }
 
+function mapDbMatchMessage(row) {
+  return {
+    id: row.id,
+    matchId: row.match_id,
+    senderId: row.sender_id,
+    senderName: row.sender_name,
+    body: row.body,
+    createdAt: row.created_at,
+  };
+}
+
 export const databaseService = {
   isConnected: isSupabaseConfigured,
 
@@ -355,5 +366,75 @@ export const databaseService = {
   async deleteItem(itemId) {
     if (!isSupabaseConfigured || !supabase) return;
     await supabase.from('items').delete().eq('id', itemId);
+  },
+
+  async fetchAllMatchMessages() {
+    if (!isSupabaseConfigured || !supabase) return [];
+    const { data, error } = await supabase
+      .from('match_messages')
+      .select('*')
+      .order('created_at', { ascending: true });
+    if (error) return [];
+    return (data || []).map(mapDbMatchMessage);
+  },
+
+  async fetchMatchMessages(matchId) {
+    if (!isSupabaseConfigured || !supabase || !matchId) return [];
+    const { data, error } = await supabase
+      .from('match_messages')
+      .select('*')
+      .eq('match_id', matchId)
+      .order('created_at', { ascending: true });
+    if (error) throw new Error(error.message);
+    return (data || []).map(mapDbMatchMessage);
+  },
+
+  async createMatchMessage({ matchId, senderName, body }) {
+    if (!isSupabaseConfigured || !supabase) return null;
+    const { data: authData, error: authError } = await supabase.auth.getUser();
+    if (authError || !authData?.user) {
+      throw new Error('Your login session expired. Please sign in again to send messages.');
+    }
+
+    const { data, error } = await supabase
+      .from('match_messages')
+      .insert({
+        match_id: matchId,
+        sender_id: authData.user.id,
+        sender_name: senderName || 'Member',
+        body: String(body || '').trim(),
+      })
+      .select('*')
+      .single();
+
+    if (error) throw new Error(error.message);
+    return mapDbMatchMessage(data);
+  },
+
+  subscribeToMatchMessages(matchId, onInsert) {
+    if (!isSupabaseConfigured || !supabase || !matchId) {
+      return () => {};
+    }
+    const channel = supabase
+      .channel(`match-chat-${matchId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'match_messages',
+          filter: `match_id=eq.${matchId}`,
+        },
+        (payload) => {
+          if (payload?.new) {
+            onInsert?.(mapDbMatchMessage(payload.new));
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   },
 };

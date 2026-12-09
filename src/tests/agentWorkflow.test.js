@@ -4,6 +4,7 @@ import {
   runDetectiveAssistantQuery,
   runMultiAgentInvestigation,
 } from '../services/agentWorkflowService';
+import { matchingService } from '../services/matchingService';
 import { INITIAL_ITEMS } from '../utils/demoData';
 
 describe('Multi-Agent Investigation Workflow', () => {
@@ -54,5 +55,55 @@ describe('Multi-Agent Investigation Workflow', () => {
     expect(response.candidates.length).toBeGreaterThan(0);
     expect(response.candidates[0].item.type).toBe('found');
     expect(response.candidates[0].item.name.toLowerCase()).toContain('headphones');
+  });
+
+  it('excludes dismissed matches from user view and skips dismissed pairs on re-investigation', () => {
+    const newLostBackpack = {
+      id: 'rep-test-2',
+      type: 'lost',
+      name: 'Dark Blue Peak Design Backpack',
+      category: 'Bags & Luggage',
+      description: 'Water-resistant dark navy travel backpack misplaced near Midtown concourse.',
+      color: 'Dark Navy',
+      brand: 'Peak Design',
+      dateTime: '2026-12-07T19:00:00Z',
+      location: 'Midtown Transit Hub, New York',
+      coordinates: [40.7534, -73.9765],
+      distinguishingFeatures: 'Silver thermos inside',
+      reporterId: 'usr-999',
+      reporterName: 'Test User',
+    };
+
+    const initialMatches = runMultiAgentInvestigation(newLostBackpack, INITIAL_ITEMS);
+    expect(initialMatches.length).toBeGreaterThan(0);
+
+    const dismissedMatch = {
+      ...initialMatches[0].match,
+      verificationStatus: 'dismissed',
+    };
+
+    const visibleForUser = matchingService.enrichMatchesWithItems(
+      [dismissedMatch],
+      [newLostBackpack, ...INITIAL_ITEMS],
+      { includeDismissed: false }
+    );
+    expect(visibleForUser).toHaveLength(0);
+
+    const rerunResults = runMultiAgentInvestigation(newLostBackpack, INITIAL_ITEMS, [dismissedMatch]);
+    expect(
+      rerunResults.some(
+        (r) =>
+          r.match.lostItemId === dismissedMatch.lostItemId &&
+          r.match.foundItemId === dismissedMatch.foundItemId
+      )
+    ).toBe(false);
+  });
+
+  it('validates recovery chat messages cleanly', () => {
+    expect(matchingService.validateChatMessage('   ').valid).toBe(false);
+    expect(matchingService.validateChatMessage('x'.repeat(1001)).valid).toBe(false);
+    const ok = matchingService.validateChatMessage('  Hi! Is this item still at the desk?  ');
+    expect(ok.valid).toBe(true);
+    expect(ok.value).toBe('Hi! Is this item still at the desk?');
   });
 });
