@@ -1,9 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { sanitizePublicItem } from '../services/itemService';
 import { sanitizeVerificationForClaimant } from '../services/verificationService';
-import { authService } from '../services/authService';
 import { USER_ROLES } from '../utils/constants';
 import { INITIAL_ITEMS, INITIAL_VERIFICATIONS } from '../utils/demoData';
+
+vi.mock('../services/supabaseClient', () => ({
+  isSupabaseConfigured: false,
+  supabase: null,
+}));
+
+import { authService } from '../services/authService';
 
 describe('Security & Privacy Invariants', () => {
   it('strips privateDetails and reporterId from public item listings', () => {

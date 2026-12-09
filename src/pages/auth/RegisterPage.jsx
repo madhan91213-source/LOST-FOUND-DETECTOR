@@ -19,6 +19,7 @@ export function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState('');
+  const [confirmationEmail, setConfirmationEmail] = useState('');
 
   const handleChange = (field, value) => {
     setValues((prev) => ({ ...prev, [field]: value }));
@@ -52,11 +53,15 @@ export function RegisterPage() {
     }
 
     try {
-      await register({
+      const created = await register({
         fullName: values.fullName,
         email: values.email,
         password: values.password,
       });
+      if (created?.requiresEmailConfirmation) {
+        setConfirmationEmail(values.email);
+        return;
+      }
       navigate('/dashboard', { replace: true });
     } catch (err) {
       setServerError(err.message || 'Unable to create account.');
@@ -77,6 +82,18 @@ export function RegisterPage() {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 rounded-2xl border border-[#E5EAF0] bg-white p-6 shadow-xs sm:p-8">
+          {confirmationEmail && (
+            <div role="status" className="space-y-3 rounded-xl border border-[#A7E8CE] bg-[#DDF7EC] p-4 text-xs text-[#0B6E4F]">
+              <p className="font-bold">Account created — verify your email</p>
+              <p>
+                We sent a confirmation link to <strong>{confirmationEmail}</strong>. Confirm your email address, then sign in.
+              </p>
+              <Link to="/login" className="inline-block font-bold underline">
+                Go to Sign In &rarr;
+              </Link>
+            </div>
+          )}
+
           {serverError && (
             <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">
               {serverError}

@@ -10,6 +10,8 @@ import {
 } from 'lucide-react';
 import { useAppData } from '../../context/AppDataContext';
 import { runDetectiveAssistantQuery } from '../../services/agentWorkflowService';
+import { sanitizePublicItem } from '../../services/itemService';
+import { apiRequest } from '../../services/apiClient';
 import { StatusBadge } from '../common/StatusBadge';
 
 const QUICK_PROMPTS = [
@@ -32,7 +34,7 @@ export function DetectiveAssistant() {
     },
   ]);
 
-  const handleAsk = (queryText) => {
+  const handleAsk = async (queryText) => {
     const trimmed = String(queryText || input).trim();
     if (!trimmed) return;
 
@@ -41,26 +43,45 @@ export function DetectiveAssistant() {
       sender: 'user',
       text: trimmed,
     };
+    setMessages((prev) => [...prev, userMsg]);
+    setInput('');
 
     const result = runDetectiveAssistantQuery(trimmed, items);
-    const replyText =
+    let replyText =
       result.candidates.length > 0
         ? `I analyzed your description and found ${result.candidates.length} compatible ${
             result.intent === 'found_report' ? 'lost' : 'found'
           } report(s). Review the candidates below:`
         : 'I scanned all active reports and found no strong match yet. Filing a structured report will automatically monitor incoming matches for you.';
+    let aiModeLabel = 'Local Multi-Agent Engine';
+
+    try {
+      const apiRes = await apiRequest('/items/assistant', {
+        method: 'POST',
+        body: JSON.stringify({
+          query: trimmed,
+          items: items.map(sanitizePublicItem),
+        }),
+      });
+      if (apiRes?.data?.geminiResponse?.reply) {
+        replyText = apiRes.data.geminiResponse.reply;
+        aiModeLabel = `Gemini Live (${apiRes.data.geminiResponse.modelVersion})`;
+      }
+    } catch {
+      // Seamless fallback to deterministic multi-agent response if server is offline
+    }
 
     const botMsg = {
       id: `a-${Date.now() + 1}`,
       sender: 'assistant',
       text: replyText,
+      aiModeLabel,
       intent: result.intent,
       trace: result.trace,
       candidates: result.candidates,
     };
 
-    setMessages((prev) => [...prev, userMsg, botMsg]);
-    setInput('');
+    setMessages((prev) => [...prev, botMsg]);
   };
 
   return (
@@ -116,6 +137,11 @@ export function DetectiveAssistant() {
                         : 'border border-[#E5EAF0] bg-white text-[#172B45] shadow-2xs'
                     }`}
                   >
+                    {msg.aiModeLabel && (
+                      <span className="mb-1.5 inline-block rounded-md bg-[#DDF7EC] px-2 py-0.5 text-[10px] font-bold text-[#0B6E4F]">
+                        {msg.aiModeLabel}
+                      </span>
+                    )}
                     <p>{msg.text}</p>
 
                     {msg.trace && msg.trace.length > 0 && (

@@ -24,8 +24,10 @@ export function AuthProvider({ children }) {
     setAuthLoading(true);
     try {
       const createdUser = await authService.register(details);
-      setUser(createdUser);
-      authService.persistSession(createdUser);
+      if (!createdUser.requiresEmailConfirmation) {
+        setUser(createdUser);
+        authService.persistSession(createdUser);
+      }
       return createdUser;
     } finally {
       setAuthLoading(false);

@@ -110,14 +110,18 @@ export const authService = {
         throw new Error('Check your email to confirm your registration.');
       }
 
+      const profile = await fetchProfileRole(
+        data.user.id,
+        data.user.email,
+        fullName.trim()
+      );
+
       return {
         id: data.user.id,
-        fullName: fullName.trim(),
         email: email.trim().toLowerCase(),
+        requiresEmailConfirmation: !data.session,
+        ...profile,
         role: USER_ROLES.USER, // Enforced in Supabase trigger + client
-        city: 'Community Member',
-        joinedAt: new Date().toISOString(),
-        status: 'active',
       };
     }
 

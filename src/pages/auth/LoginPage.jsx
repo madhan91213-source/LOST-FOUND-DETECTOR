@@ -8,7 +8,7 @@ import { USER_ROLES } from '../../utils/constants';
 
 export function LoginPage() {
   useDocumentTitle('Sign In');
-  const { login, authLoading } = useAuth();
+  const { login, authLoading, isLiveAuth } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -142,33 +142,39 @@ export function LoginPage() {
           </p>
         </form>
 
-        {/* Demo role quick-access panel */}
-        <div className="rounded-2xl border border-[#E5EAF0] bg-white p-5">
-          <p className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
-            Phase 1 Preview — Demo Sessions
-          </p>
-          <p className="mt-1 text-xs text-[#64748B]">
-            Supabase Auth connects in Phase 2. Preview either role using the sample accounts below:
-          </p>
-          <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
-            <button
-              type="button"
-              onClick={() => submitLogin('maya.lin@example.com', 'DemoUser123')}
-              className="flex items-center justify-center gap-2 rounded-xl border border-[#E5EAF0] bg-[#F7F9FC] px-3 py-2 text-xs font-semibold text-[#14243A] hover:border-[#0E9F6E] hover:text-[#0E9F6E]"
-            >
-              <User className="h-3.5 w-3.5 text-[#0E9F6E]" aria-hidden="true" />
-              Demo User
-            </button>
-            <button
-              type="button"
-              onClick={() => submitLogin('admin@lostandfounddetective.org', 'DemoAdmin123')}
-              className="flex items-center justify-center gap-2 rounded-xl border border-[#E5EAF0] bg-[#14243A] px-3 py-2 text-xs font-semibold text-white hover:bg-[#0B1728]"
-            >
-              <Shield className="h-3.5 w-3.5 text-[#0E9F6E]" aria-hidden="true" />
-              Demo Admin
-            </button>
+        {/* Demo role quick-access panel (shown in offline preview mode) */}
+        {isLiveAuth ? (
+          <div className="rounded-2xl border border-[#A7E8CE] bg-[#DDF7EC]/40 p-4 text-center text-xs text-[#0B6E4F]">
+            <strong>Live Supabase Authentication Connected:</strong> Register a new public account or sign in with your verified credentials.
           </div>
-        </div>
+        ) : (
+          <div className="rounded-2xl border border-[#E5EAF0] bg-white p-5">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
+              Phase 1 Preview — Demo Sessions
+            </p>
+            <p className="mt-1 text-xs text-[#64748B]">
+              Supabase Auth connects when `.env` is configured. Preview either role using the sample accounts below:
+            </p>
+            <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => submitLogin('maya.lin@example.com', 'DemoUser123')}
+                className="flex items-center justify-center gap-2 rounded-xl border border-[#E5EAF0] bg-[#F7F9FC] px-3 py-2 text-xs font-semibold text-[#14243A] hover:border-[#0E9F6E] hover:text-[#0E9F6E]"
+              >
+                <User className="h-3.5 w-3.5 text-[#0E9F6E]" aria-hidden="true" />
+                Demo User
+              </button>
+              <button
+                type="button"
+                onClick={() => submitLogin('admin@lostandfounddetective.org', 'DemoAdmin123')}
+                className="flex items-center justify-center gap-2 rounded-xl border border-[#E5EAF0] bg-[#14243A] px-3 py-2 text-xs font-semibold text-white hover:bg-[#0B1728]"
+              >
+                <Shield className="h-3.5 w-3.5 text-[#0E9F6E]" aria-hidden="true" />
+                Demo Admin
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
