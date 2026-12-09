@@ -1,14 +1,33 @@
 import { USER_ROLES } from '../utils/constants';
 import { DEMO_USERS } from '../utils/demoData';
+import { isSupabaseConfigured, supabase } from './supabaseClient';
 
 const AUTH_STORAGE_KEY = 'lfd_demo_session';
 
+async function fetchProfileRole(userId, fallbackEmail, fallbackName) {
+  if (!supabase) return { role: USER_ROLES.USER, fullName: fallbackName, city: 'Community Member' };
+  const { data } = await supabase
+    .from('profiles')
+    .select('full_name, role, city, status, created_at')
+    .eq('id', userId)
+    .maybeSingle();
+
+  return {
+    fullName: data?.full_name || fallbackName || fallbackEmail.split('@')[0],
+    role: data?.role === USER_ROLES.ADMIN ? USER_ROLES.ADMIN : USER_ROLES.USER,
+    city: data?.city || 'Community Member',
+    status: data?.status || 'active',
+    joinedAt: data?.created_at || new Date().toISOString(),
+  };
+}
+
 /**
- * Role-aware authentication service interface.
- * Phase 2 will swap these methods with Supabase Authentication (`supabase.auth.*`)
- * and server-verified JWT role claims.
+ * Role-aware authentication service supporting both live Supabase Auth
+ * and zero-config Phase 1 local demonstration sessions.
  */
 export const authService = {
+  isLiveAuth: isSupabaseConfigured,
+
   getStoredSession() {
     try {
       const raw = localStorage.getItem(AUTH_STORAGE_KEY);
@@ -26,7 +45,7 @@ export const authService = {
         localStorage.removeItem(AUTH_STORAGE_KEY);
       }
     } catch {
-      // Ignore storage quota errors in restricted environments
+      // Ignore storage quota errors
     }
   },
 
@@ -36,16 +55,31 @@ export const authService = {
       throw new Error('Email and password are required.');
     }
 
-    // Match built-in demo accounts or a registered local demo user
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: normalizedEmail,
+        password,
+      });
+      if (error) throw new Error(error.message);
+
+      const profile = await fetchProfileRole(
+        data.user.id,
+        data.user.email,
+        data.user.user_metadata?.full_name
+      );
+
+      return {
+        id: data.user.id,
+        email: data.user.email,
+        ...profile,
+      };
+    }
+
     const matched = DEMO_USERS.find(
       (u) => u.email.toLowerCase() === normalizedEmail
     );
+    if (matched) return { ...matched };
 
-    if (matched) {
-      return { ...matched };
-    }
-
-    // For newly created demo accounts in Phase 1, default strictly to standard USER role
     return {
       id: `usr-${Date.now()}`,
       fullName: normalizedEmail.split('@')[0].replace(/[._-]/g, ' '),
@@ -63,6 +97,30 @@ export const authService = {
       throw new Error('All registration fields are required.');
     }
 
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase.auth.signUp({
+        email: email.trim().toLowerCase(),
+        password,
+        options: {
+          data: { full_name: fullName.trim() },
+        },
+      });
+      if (error) throw new Error(error.message);
+      if (!data.user) {
+        throw new Error('Check your email to confirm your registration.');
+      }
+
+      return {
+        id: data.user.id,
+        fullName: fullName.trim(),
+        email: email.trim().toLowerCase(),
+        role: USER_ROLES.USER, // Enforced in Supabase trigger + client
+        city: 'Community Member',
+        joinedAt: new Date().toISOString(),
+        status: 'active',
+      };
+    }
+
     // Security invariant: public registration NEVER grants administrator privileges.
     return {
       id: `usr-${Date.now()}`,
@@ -76,23 +134,48 @@ export const authService = {
     };
   },
 
+  async logout() {
+    if (isSupabaseConfigured && supabase) {
+      await supabase.auth.signOut();
+    }
+    this.persistSession(null);
+  },
+
   async requestPasswordReset(email) {
     if (!email?.trim()) {
       throw new Error('Please enter your account email address.');
     }
+
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
+      if (error) throw new Error(error.message);
+      return {
+        sent: true,
+        message: 'Password reset link sent to your email address.',
+      };
+    }
+
     return {
       sent: true,
       message: 'If an account matches this email, reset instructions will be dispatched once email delivery is connected.',
     };
   },
 
-  async resetPassword({ token, newPassword }) {
+  async resetPassword({ newPassword }) {
     if (!newPassword || newPassword.length < 8) {
       throw new Error('Please choose a valid password of at least 8 characters.');
     }
+
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) throw new Error(error.message);
+      return { reset: true, message: 'Your password has been updated.' };
+    }
+
     return {
       reset: true,
-      tokenUsed: Boolean(token),
       message: 'Password updated for demonstration session.',
     };
   },

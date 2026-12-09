@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useAppData } from '../../context/AppDataContext';
 import { DEFAULT_MAP_CENTER, ITEM_CATEGORIES, ITEM_CONDITIONS } from '../../utils/constants';
 import { validateItemReport } from '../../utils/validators';
+import { uploadItemImage } from '../../services/storageService';
 import { ImageUploader } from '../../components/items/ImageUploader';
 import { LocationMap } from '../../components/items/LocationMap';
 
@@ -37,6 +38,8 @@ export function ReportForm({ type = 'lost' }) {
   });
   const [uploadedImage, setUploadedImage] = useState(null);
   const [errors, setErrors] = useState({});
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
   const [submissionResult, setSubmissionResult] = useState(null);
 
   const handleChange = (field, val) => {
@@ -46,40 +49,55 @@ export function ReportForm({ type = 'lost' }) {
     }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setSubmitError('');
     const validationErrors = validateItemReport(values, type);
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
       return;
     }
 
-    const fallbackImg = CATEGORY_DEFAULT_IMAGES[values.category] || '/images/items/camera.svg';
+    setSubmitting(true);
+    try {
+      const fallbackImg = CATEGORY_DEFAULT_IMAGES[values.category] || '/images/items/camera.svg';
+      const resolvedImageUrl = uploadedImage
+        ? await uploadItemImage({
+            file: uploadedImage.file,
+            previewUrl: uploadedImage.previewUrl,
+            userId: user?.id,
+          })
+        : fallbackImg;
 
-    const result = addReport(
-      {
-        type,
-        name: values.name.trim(),
-        category: values.category,
-        description: values.description.trim(),
-        color: values.color.trim(),
-        brand: values.brand.trim() || undefined,
-        dateTime: new Date(values.dateTime).toISOString(),
-        location: values.location.trim(),
-        coordinates: values.coordinates,
-        imageUrl: uploadedImage?.previewUrl || fallbackImg,
-        ...(isLost
-          ? { distinguishingFeatures: values.distinguishingFeatures.trim() }
-          : {
-              condition: values.condition,
-              privateDetails: values.privateDetails.trim(),
-            }),
-      },
-      user
-    );
+      const result = await addReport(
+        {
+          type,
+          name: values.name.trim(),
+          category: values.category,
+          description: values.description.trim(),
+          color: values.color.trim(),
+          brand: values.brand.trim() || undefined,
+          dateTime: new Date(values.dateTime).toISOString(),
+          location: values.location.trim(),
+          coordinates: values.coordinates,
+          imageUrl: resolvedImageUrl || fallbackImg,
+          ...(isLost
+            ? { distinguishingFeatures: values.distinguishingFeatures.trim() }
+            : {
+                condition: values.condition,
+                privateDetails: values.privateDetails.trim(),
+              }),
+        },
+        user
+      );
 
-    setSubmissionResult(result);
-    setErrors({});
+      setSubmissionResult(result);
+      setErrors({});
+    } catch (err) {
+      setSubmitError(err.message || 'Unable to submit report.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   if (submissionResult) {
@@ -358,12 +376,23 @@ export function ReportForm({ type = 'lost' }) {
 
       <ImageUploader value={uploadedImage} onChange={setUploadedImage} />
 
+      {submitError && (
+        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">
+          {submitError}
+        </div>
+      )}
+
       <div className="flex justify-end border-t border-[#E5EAF0] pt-5">
         <button
           type="submit"
-          className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[#0E9F6E] px-6 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#0B875D]"
+          disabled={submitting}
+          className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[#0E9F6E] px-6 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#0B875D] disabled:opacity-60"
         >
-          {isLost ? 'Submit Lost Item Report' : 'Submit Found Item Report'}
+          {submitting
+            ? 'Investigating & Publishing...'
+            : isLost
+            ? 'Submit Lost Item Report'
+            : 'Submit Found Item Report'}
         </button>
       </div>
     </form>

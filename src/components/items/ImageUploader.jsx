@@ -26,6 +26,7 @@ export function ImageUploader({ value, onChange, error: externalError }) {
     const reader = new FileReader();
     reader.onload = () => {
       onChange({
+        file,
         previewUrl: String(reader.result),
         fileName: file.name,
         fileSize: file.size,

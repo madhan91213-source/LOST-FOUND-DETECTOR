@@ -1,0 +1,201 @@
+-- Lost & Found Detective — Production Supabase Schema & Row Level Security (RLS)
+-- Run this script once in your Supabase SQL Editor.
+
+create extension if not exists "pgcrypto";
+
+-- 1. User Profiles (public registration strictly defaults to 'user' role)
+create table if not exists public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  full_name text not null,
+  email text not null unique,
+  role text not null default 'user' check (role in ('user', 'admin')),
+  city text default 'Community Member',
+  status text not null default 'active' check (status in ('active', 'suspended')),
+  created_at timestamptz not null default now()
+);
+
+-- Automatically create profile on Supabase Auth signup (never trusts client role)
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+as $$
+begin
+  insert into public.profiles (id, full_name, email, role)
+  values (
+    new.id,
+    coalesce(new.raw_user_meta_data->>'full_name', split_part(new.email, '@', 1)),
+    new.email,
+    'user'
+  )
+  on conflict (id) do nothing;
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute procedure public.handle_new_user();
+
+-- 2. Lost & Found Items (public view excludes private_details)
+create table if not exists public.items (
+  id uuid primary key default gen_random_uuid(),
+  type text not null check (type in ('lost', 'found')),
+  name text not null,
+  category text not null,
+  description text not null,
+  color text not null,
+  brand text,
+  date_time timestamptz not null,
+  location text not null,
+  lat double precision,
+  lng double precision,
+  distinguishing_features text,
+  condition text,
+  private_details text, -- Confidential for found items; stripped in public view
+  image_url text,
+  status text not null default 'open' check (
+    status in ('open', 'match_found', 'verification_pending', 'verified', 'handover_approved', 'returned', 'closed')
+  ),
+  reporter_id uuid references public.profiles(id) on delete set null,
+  reporter_name text not null,
+  created_at timestamptz not null default now()
+);
+
+-- Safe public view that never exposes private_details or reporter_id
+create or replace view public.public_items as
+select
+  id, type, name, category, description, color, brand,
+  date_time, location, lat, lng, distinguishing_features,
+  condition, image_url, status, reporter_name, created_at
+from public.items;
+
+grant select on public.public_items to anon, authenticated;
+
+-- 3. AI / Multi-Agent Matches
+create table if not exists public.matches (
+  id uuid primary key default gen_random_uuid(),
+  lost_item_id uuid not null references public.items(id) on delete cascade,
+  found_item_id uuid not null references public.items(id) on delete cascade,
+  overall_confidence int not null check (overall_confidence between 0 and 100),
+  image_similarity int not null,
+  description_similarity int not null,
+  location_compatibility int not null,
+  time_compatibility int not null,
+  verification_status text not null default 'not_started',
+  ai_summary text,
+  agent_trace jsonb default '[]'::jsonb,
+  is_live_agent_match boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+-- 4. Ownership Verifications (admin_reference_note hidden from claimants via RLS/API)
+create table if not exists public.verifications (
+  id uuid primary key default gen_random_uuid(),
+  match_id uuid not null references public.matches(id) on delete cascade,
+  lost_item_id uuid not null references public.items(id) on delete cascade,
+  found_item_id uuid not null references public.items(id) on delete cascade,
+  claimant_id uuid references public.profiles(id) on delete set null,
+  claimant_name text not null,
+  status text not null default 'ready_for_submission',
+  admin_review_state text not null default 'not_submitted',
+  questions jsonb not null default '[]'::jsonb,
+  submitted_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+-- 5. Recovery Tracking
+create table if not exists public.recoveries (
+  id uuid primary key default gen_random_uuid(),
+  item_id uuid not null references public.items(id) on delete cascade,
+  item_name text not null,
+  claimant_name text not null,
+  finder_name text not null,
+  current_stage int not null default 1 check (current_stage between 1 and 5),
+  handover_location text not null,
+  scheduled_at timestamptz,
+  stage_dates jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
+-- 6. Notifications
+create table if not exists public.notifications (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references public.profiles(id) on delete cascade,
+  type text not null,
+  title text not null,
+  message text not null,
+  action_url text,
+  read boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+-- Enable Row Level Security
+alter table public.profiles enable row level security;
+alter table public.items enable row level security;
+alter table public.matches enable row level security;
+alter table public.verifications enable row level security;
+alter table public.recoveries enable row level security;
+alter table public.notifications enable row level security;
+
+-- Helper function to check admin role
+create or replace function public.is_admin()
+returns boolean
+language sql
+stable
+as $$
+  select exists (
+    select 1 from public.profiles
+    where id = auth.uid() and role = 'admin'
+  );
+$$;
+
+-- RLS Policies
+create policy "Users read own profile or admin reads all"
+  on public.profiles for select
+  using (id = auth.uid() or public.is_admin());
+
+create policy "Users update own profile fields"
+  on public.profiles for update
+  using (id = auth.uid())
+  with check (id = auth.uid() and role = (select role from public.profiles where id = auth.uid()));
+
+create policy "Authenticated users can insert items"
+  on public.items for insert
+  to authenticated
+  with check (reporter_id = auth.uid());
+
+create policy "Reporters and admins can read full items"
+  on public.items for select
+  using (reporter_id = auth.uid() or public.is_admin());
+
+create policy "Reporters and admins can update/delete items"
+  on public.items for update
+  using (reporter_id = auth.uid() or public.is_admin());
+
+create policy "Reporters and admins can delete items"
+  on public.items for delete
+  using (reporter_id = auth.uid() or public.is_admin());
+
+create policy "Users read own notifications"
+  on public.notifications for select
+  using (user_id = auth.uid() or public.is_admin());
+
+create policy "Users update own notifications"
+  on public.notifications for update
+  using (user_id = auth.uid());
+
+-- Storage Bucket for Item Photographs
+insert into storage.buckets (id, name, public)
+values ('item-images', 'item-images', true)
+on conflict (id) do nothing;
+
+create policy "Public can view item images"
+  on storage.objects for select
+  using (bucket_id = 'item-images');
+
+create policy "Authenticated users can upload item images"
+  on storage.objects for insert
+  to authenticated
+  with check (bucket_id = 'item-images');

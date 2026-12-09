@@ -34,7 +34,7 @@ export function AuthProvider({ children }) {
 
   const logout = () => {
     setUser(null);
-    authService.persistSession(null);
+    authService.logout();
   };
 
   const updateProfile = (updates) => {
@@ -56,6 +56,7 @@ export function AuthProvider({ children }) {
       role,
       isAuthenticated: Boolean(user),
       isAdmin: role === USER_ROLES.ADMIN,
+      isLiveAuth: authService.isLiveAuth,
       authLoading,
       login,
       register,

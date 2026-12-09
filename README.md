@@ -124,3 +124,31 @@ npm run dev
 
 Health check: `GET http://localhost:5000/api/health`  
 Multi-agent investigation endpoint: `POST http://localhost:5000/api/items/investigate`
+
+---
+
+## 7. Real-World Database, API & Deployment Setup
+
+To run with a live database, cloud image storage, and live Gemini AI:
+
+1. **Supabase Setup (Database, Auth & Storage)**
+   - Create a free project on [Supabase](https://supabase.com).
+   - Open **SQL Editor** and execute [supabase/schema.sql](supabase/schema.sql) (creates tables, RLS policies protecting `private_details`, `public_items` view, and the `item-images` storage bucket).
+   - Create a local `.env` file (never commit it) based on `.env.example`:
+     ```env
+     VITE_API_BASE_URL=/api
+     VITE_SUPABASE_URL=your_supabase_project_url
+     VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
+     ```
+
+2. **Gemini API Setup (Backend AI)**
+   - Generate a key from Google AI Studio and add it to `server/.env` (based on `server/.env.example`):
+     ```env
+     PORT=5000
+     CORS_ORIGIN=http://localhost:5173
+     GEMINI_API_KEY=your_gemini_api_key
+     ```
+
+3. **Production Deployment**
+   - **Frontend**: Deploy root Vite app to Vercel or Netlify with `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_API_BASE_URL` pointing to your deployed backend URL.
+   - **Backend**: Deploy `server/` to Render or Railway with `GEMINI_API_KEY` and `CORS_ORIGIN` set to your deployed frontend domain.

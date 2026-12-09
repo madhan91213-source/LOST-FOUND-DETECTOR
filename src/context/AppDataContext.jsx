@@ -1,6 +1,8 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { REPORT_STATUSES } from '../utils/constants';
 import { runMultiAgentInvestigation } from '../services/agentWorkflowService';
+import { databaseService } from '../services/databaseService';
+import { apiRequest } from '../services/apiClient';
 import {
   DEMO_USERS,
   INITIAL_ITEMS,
@@ -10,15 +12,76 @@ import {
   INITIAL_VERIFICATIONS,
 } from '../utils/demoData';
 
+const STORAGE_KEY = 'lfd_app_state_v1';
 const AppDataContext = createContext(null);
 
+function loadLocalState(key, fallback) {
+  if (databaseService.isConnected) return fallback;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return parsed[key] ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 export function AppDataProvider({ children }) {
-  const [items, setItems] = useState(INITIAL_ITEMS);
-  const [matches, setMatches] = useState(INITIAL_MATCHES);
-  const [verifications, setVerifications] = useState(INITIAL_VERIFICATIONS);
-  const [recoveries, setRecoveries] = useState(INITIAL_RECOVERIES);
-  const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
-  const [users, setUsers] = useState(DEMO_USERS);
+  const [items, setItems] = useState(() => loadLocalState('items', INITIAL_ITEMS));
+  const [matches, setMatches] = useState(() => loadLocalState('matches', INITIAL_MATCHES));
+  const [verifications, setVerifications] = useState(() =>
+    loadLocalState('verifications', INITIAL_VERIFICATIONS)
+  );
+  const [recoveries, setRecoveries] = useState(() =>
+    loadLocalState('recoveries', INITIAL_RECOVERIES)
+  );
+  const [notifications, setNotifications] = useState(() =>
+    loadLocalState('notifications', INITIAL_NOTIFICATIONS)
+  );
+  const [users, setUsers] = useState(() => loadLocalState('users', DEMO_USERS));
+
+  // Hydrate from live Supabase PostgreSQL when configured
+  useEffect(() => {
+    if (!databaseService.isConnected) return;
+    let active = true;
+    databaseService
+      .fetchPublicItems()
+      .then((dbItems) => {
+        if (active && Array.isArray(dbItems) && dbItems.length > 0) {
+          setItems(dbItems);
+        }
+      })
+      .catch(() => {
+        // Keep seeded state gracefully if schema hasn't been populated yet
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Persist local state safely across page refreshes when not using live DB
+  useEffect(() => {
+    if (databaseService.isConnected) return;
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ items, matches, verifications, recoveries, notifications, users })
+      );
+    } catch {
+      // Ignore storage quota errors gracefully
+    }
+  }, [items, matches, verifications, recoveries, notifications, users]);
+
+  const resetDemoData = useCallback(() => {
+    localStorage.removeItem(STORAGE_KEY);
+    setItems(INITIAL_ITEMS);
+    setMatches(INITIAL_MATCHES);
+    setVerifications(INITIAL_VERIFICATIONS);
+    setRecoveries(INITIAL_RECOVERIES);
+    setNotifications(INITIAL_NOTIFICATIONS);
+    setUsers(DEMO_USERS);
+  }, []);
 
   const addNotification = useCallback((payload) => {
     const newNotification = {
@@ -31,7 +94,7 @@ export function AppDataProvider({ children }) {
   }, []);
 
   const addReport = useCallback(
-    (reportInput, currentUser) => {
+    async (reportInput, currentUser) => {
       const baseItem = {
         id: `rep-${Date.now()}`,
         status: REPORT_STATUSES.OPEN,
@@ -41,11 +104,31 @@ export function AppDataProvider({ children }) {
         ...reportInput,
       };
 
-      const discovered = runMultiAgentInvestigation(baseItem, items);
+      let persistedItem = baseItem;
+      if (databaseService.isConnected) {
+        const createdInDb = await databaseService.createItem(baseItem);
+        if (createdInDb) {
+          persistedItem = { ...baseItem, ...createdInDb };
+        }
+      }
+
+      // Optional backend API call for server-side Gemini Vision/description analysis
+      apiRequest('/items/investigate', {
+        method: 'POST',
+        body: JSON.stringify({ item: persistedItem, candidates: items }),
+      }).catch(() => {
+        // Client multi-agent engine handles seamless deterministic matching if API is offline
+      });
+
+      const discovered = runMultiAgentInvestigation(persistedItem, items);
       const newItem =
         discovered.length > 0
-          ? { ...baseItem, status: REPORT_STATUSES.MATCH_FOUND }
-          : baseItem;
+          ? { ...persistedItem, status: REPORT_STATUSES.MATCH_FOUND }
+          : persistedItem;
+
+      if (databaseService.isConnected && discovered.length > 0) {
+        databaseService.updateItemStatus(newItem.id, REPORT_STATUSES.MATCH_FOUND).catch(() => {});
+      }
 
       setItems((prev) => [newItem, ...prev]);
 
@@ -79,10 +162,16 @@ export function AppDataProvider({ children }) {
     setItems((prev) =>
       prev.map((item) => (item.id === itemId ? { ...item, status: nextStatus } : item))
     );
+    if (databaseService.isConnected) {
+      databaseService.updateItemStatus(itemId, nextStatus).catch(() => {});
+    }
   }, []);
 
   const deleteItemReport = useCallback((itemId) => {
     setItems((prev) => prev.filter((item) => item.id !== itemId));
+    if (databaseService.isConnected) {
+      databaseService.deleteItem(itemId).catch(() => {});
+    }
   }, []);
 
   const submitVerificationAnswers = useCallback(
@@ -259,6 +348,7 @@ export function AppDataProvider({ children }) {
       recoveries,
       notifications,
       users,
+      isLiveDatabase: databaseService.isConnected,
       addReport,
       updateItemStatus,
       deleteItemReport,
@@ -270,6 +360,7 @@ export function AppDataProvider({ children }) {
       markAllNotificationsRead,
       toggleUserStatus,
       addNotification,
+      resetDemoData,
     }),
     [
       items,
@@ -289,6 +380,7 @@ export function AppDataProvider({ children }) {
       markAllNotificationsRead,
       toggleUserStatus,
       addNotification,
+      resetDemoData,
     ]
   );
 
