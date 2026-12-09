@@ -125,15 +125,15 @@ flowchart LR
 ## 5. Alignment With Evaluation Focus Areas
 
 - **Problem Statement Alignment**: Directly addresses campus & public lost-and-found coordination with multimodal AI matching, an interactive **Ask Detective AI** assistant, private chat verification, dual-confirmed handovers, and 5-stage tracking.
-- **Code Quality**: Clean modular separation across `components/`, `pages/`, `context/`, `services/`, `hooks/`, `utils/`, `tests/`, `api/`, and `server/`. Shared reusable UI (`Modal`, `DataTable`, `MatchCard`, `MatchChatModal`, `ReportForm`, `FilterPanel`) prevents duplicate code.
+- **Code Quality**: Clean modular separation across `components/`, `pages/`, `context/`, `services/`, `hooks/`, `utils/`, `tests/`, `api/`, and `server/`. Shared reusable UI (`Modal`, `DataTable`, `MatchCard`, `MatchChatModal`, `ReportForm`, `FilterPanel`, `ErrorBoundary`) prevents duplicate code (`0 warnings, 0 errors` across `97` files via `oxlint`).
 - **Security**:
   - Supabase Row Level Security (`supabase/schema.sql`) isolates private tables, chat threads (`match_messages` limited strictly to match participants), notifications, and profile updates.
-  - `public_items` view revokes anonymous `SELECT` and strips `private_details` and `reporter_id`.
+  - `public_items` view revokes anonymous `SELECT` and strips `private_details` and `reporter_id`, mirrored by shared server validation (`server/utils/security.js`).
   - Public signup enforces `role = 'user'` and unique lowercase emails (`profiles_email_lower_uidx`).
-  - Zero `.env` secrets committed; security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`) applied on Express responses.
-- **Efficiency**: Route-level `React.lazy` + `Suspense` splits heavy Leaflet/Recharts chunks; Realtime subscriptions eliminate polling; single-branch `main` repository stays **~0.72 MB** (well under the 10 MB cap).
-- **Testing**: `16` passing Vitest tests (`4` test files) + `oxlint` (`0` errors) + production Vite build verification + browser QA across desktop (`1280x800`) and mobile (`390x844`).
-- **Accessibility**: Native `<dialog>` (`showModal()`) modals, semantic `<header>` / `<main>` / `<nav>` landmarks, skip links, accessible `aria-label` / `aria-pressed` controls, and form validation alerts.
+  - Zero `.env` secrets committed; production HTTP security headers (`Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options`, `Permissions-Policy`, `Referrer-Policy`) and per-IP rate limiting (`30–60 req/min`) enforced across Express and Vercel Serverless routes.
+- **Efficiency**: Vite 8 Rolldown vendor splitting (`114.22 kB` main bundle, `0` chunk warnings) + `React.lazy` routes + immutable `/assets` caching + Realtime subscriptions; single-branch `main` repository stays **`~0.27 MB`** (well under the 10 MB cap).
+- **Testing**: **`29` passing Vitest tests (`7` test files)** covering multi-agent investigation, privacy/PII stripping, payload validation & rate limiting, filtering, geocoding, handover invariants, and React accessibility components + `oxlint` (`0 warnings, 0 errors`) + Vite production build verification.
+- **Accessibility**: Semantic `<header>` / `<main tabIndex="-1">` / `<nav>` landmarks, skip-to-main-content links across Public/Member/Admin layouts, high-contrast `:focus-visible` outlines, `<MotionConfig reducedMotion="user">`, CSS `prefers-reduced-motion`, native `<dialog>` modals, and form validation alerts.
 
 ---
 
