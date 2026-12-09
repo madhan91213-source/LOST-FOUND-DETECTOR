@@ -35,9 +35,11 @@ export function Navbar() {
           <NavLink to="/" end className={navLinkClass}>
             Home
           </NavLink>
-          <NavLink to="/explore" className={navLinkClass}>
-            Explore Items
-          </NavLink>
+          {isAuthenticated && (
+            <NavLink to="/explore" className={navLinkClass}>
+              Explore Items
+            </NavLink>
+          )}
           <Link to="/#how-it-works" className="text-sm font-medium text-[#172B45] transition-colors hover:text-[#0E9F6E]">
             How It Works
           </Link>
@@ -105,9 +107,11 @@ export function Navbar() {
             <NavLink to="/" end onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-2 text-sm font-medium text-[#172B45] hover:bg-[#F7F9FC]">
               Home
             </NavLink>
-            <NavLink to="/explore" onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-2 text-sm font-medium text-[#172B45] hover:bg-[#F7F9FC]">
-              Explore Items
-            </NavLink>
+            {isAuthenticated && (
+              <NavLink to="/explore" onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-2 text-sm font-medium text-[#172B45] hover:bg-[#F7F9FC]">
+                Explore Items
+              </NavLink>
+            )}
             <Link to="/#how-it-works" onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-2 text-sm font-medium text-[#172B45] hover:bg-[#F7F9FC]">
               How It Works
             </Link>

@@ -83,7 +83,8 @@ select
   condition, image_url, status, reporter_name, created_at
 from public.items;
 
-grant select on public.public_items to anon, authenticated;
+revoke select on public.public_items from anon;
+grant select on public.public_items to authenticated;
 
 -- 3. AI / Multi-Agent Matches
 create table if not exists public.matches (
@@ -274,7 +275,8 @@ create policy "Authenticated users insert notifications"
 
 -- Explicit Data API table privileges (required alongside RLS)
 grant usage on schema public to anon, authenticated;
-grant select on public.public_items to anon, authenticated;
+revoke select on public.public_items from anon;
+grant select on public.public_items to authenticated;
 grant select, update on public.profiles to authenticated;
 grant select, insert, update, delete on public.items to authenticated;
 grant select, insert, update, delete on public.matches to authenticated;

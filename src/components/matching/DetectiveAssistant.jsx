@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAppData } from '../../context/AppDataContext';
+import { useAuth } from '../../context/AuthContext';
 import { runDetectiveAssistantQuery } from '../../services/agentWorkflowService';
 import { sanitizePublicItem } from '../../services/itemService';
 import { apiRequest } from '../../services/apiClient';
@@ -35,6 +36,7 @@ function renderFormattedText(text) {
 }
 
 export function DetectiveAssistant() {
+  const { isAuthenticated } = useAuth();
   const { items } = useAppData();
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
@@ -59,6 +61,21 @@ export function DetectiveAssistant() {
     };
     setMessages((prev) => [...prev, userMsg]);
     setInput('');
+
+    if (!isAuthenticated) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `a-${Date.now() + 1}`,
+          sender: 'assistant',
+          text: 'Please sign in to search active Lost & Found reports with Detective AI. Listings are protected for verified members only.',
+          requiresLogin: true,
+          trace: [],
+          candidates: [],
+        },
+      ]);
+      return;
+    }
 
     const result = runDetectiveAssistantQuery(trimmed, items);
     let replyText =
@@ -201,7 +218,20 @@ export function DetectiveAssistant() {
                       </div>
                     )}
 
-                    {msg.sender === 'assistant' && msg.candidates && msg.candidates.length === 0 && msg.id !== 'welcome' && (
+                    {msg.requiresLogin && (
+                      <div className="mt-2.5">
+                        <Link
+                          to="/login"
+                          onClick={() => setOpen(false)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#0E9F6E] px-3 py-1.5 text-[11px] font-semibold text-white"
+                        >
+                          Sign In to Continue
+                          <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                        </Link>
+                      </div>
+                    )}
+
+                    {msg.sender === 'assistant' && msg.candidates && msg.candidates.length === 0 && msg.id !== 'welcome' && !msg.requiresLogin && (
                       <div className="mt-2.5 flex flex-wrap gap-2">
                         <Link
                           to={msg.intent === 'found_report' ? '/dashboard/report-found' : '/dashboard/report-lost'}

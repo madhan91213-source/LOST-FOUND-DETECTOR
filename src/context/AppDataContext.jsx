@@ -44,9 +44,18 @@ export function AppDataProvider({ children }) {
   );
   const [users, setUsers] = useState(() => loadLocalState('users', DEMO_USERS));
 
-  // Hydrate live items & user records from Supabase when connected
+  // Hydrate live items & user records from Supabase only when authenticated
   useEffect(() => {
     if (!databaseService.isConnected) return;
+    if (!user?.id) {
+      setItems([]);
+      setNotifications([]);
+      setMatches([]);
+      setVerifications([]);
+      setRecoveries([]);
+      return;
+    }
+
     let active = true;
 
     async function hydrateLive() {
@@ -54,15 +63,13 @@ export function AppDataProvider({ children }) {
         const [publicList, ownList, notifList, matchList, verList, recList, profileList] =
           await Promise.all([
             databaseService.fetchPublicItems(),
-            user?.id
-              ? isAdmin
-                ? databaseService.fetchAdminItems()
-                : databaseService.fetchUserItems(user.id)
-              : Promise.resolve([]),
-            user?.id ? databaseService.fetchUserNotifications(user.id) : Promise.resolve([]),
-            user?.id ? databaseService.fetchMatches() : Promise.resolve([]),
-            user?.id ? databaseService.fetchVerifications() : Promise.resolve([]),
-            user?.id ? databaseService.fetchRecoveries() : Promise.resolve([]),
+            isAdmin
+              ? databaseService.fetchAdminItems()
+              : databaseService.fetchUserItems(user.id),
+            databaseService.fetchUserNotifications(user.id),
+            databaseService.fetchMatches(),
+            databaseService.fetchVerifications(),
+            databaseService.fetchRecoveries(),
             isAdmin ? databaseService.fetchAdminProfiles() : Promise.resolve([]),
           ]);
 
@@ -77,20 +84,12 @@ export function AppDataProvider({ children }) {
           (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
         );
         setItems(mergedItems);
-
-        if (user?.id) {
-          setNotifications(notifList || []);
-          setMatches(matchList || []);
-          setVerifications(verList || []);
-          setRecoveries(recList || []);
-          if (isAdmin && Array.isArray(profileList)) {
-            setUsers(profileList);
-          }
-        } else {
-          setNotifications([]);
-          setMatches([]);
-          setVerifications([]);
-          setRecoveries([]);
+        setNotifications(notifList || []);
+        setMatches(matchList || []);
+        setVerifications(verList || []);
+        setRecoveries(recList || []);
+        if (isAdmin && Array.isArray(profileList)) {
+          setUsers(profileList);
         }
       } catch {
         // Keep current state gracefully on transient network failure

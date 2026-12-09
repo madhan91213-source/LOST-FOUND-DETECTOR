@@ -11,6 +11,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useAppData } from '../../context/AppDataContext';
+import { useAuth } from '../../context/AuthContext';
 import { sanitizePublicItem } from '../../services/itemService';
 import { ItemCard } from '../../components/items/ItemCard';
 import { EmptyState } from '../../components/common/EmptyState';
@@ -76,12 +77,15 @@ const WHY_CHOOSE_US = [
 
 export function LandingPage() {
   useDocumentTitle('Public AI-Powered Item Recovery');
+  const { isAuthenticated } = useAuth();
   const { items } = useAppData();
 
-  const recentlyFound = items
-    .filter((item) => item.type === 'found')
-    .slice(0, 3)
-    .map(sanitizePublicItem);
+  const recentlyFound = isAuthenticated
+    ? items
+        .filter((item) => item.type === 'found')
+        .slice(0, 3)
+        .map(sanitizePublicItem)
+    : [];
 
   return (
     <div>
@@ -124,14 +128,17 @@ export function LandingPage() {
             <div className="mt-8 flex flex-wrap items-center gap-6 text-xs font-medium text-[#64748B]">
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="h-4 w-4 text-[#0E9F6E]" aria-hidden="true" />
-                Publicly searchable
+                Verified member access
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <ShieldCheck className="h-4 w-4 text-[#0E9F6E]" aria-hidden="true" />
                 Confidential ownership checks
               </span>
-              <Link to="/explore" className="font-semibold text-[#14243A] underline-offset-4 hover:text-[#0E9F6E] hover:underline">
-                Browse active listings &rarr;
+              <Link
+                to={isAuthenticated ? '/explore' : '/login'}
+                className="font-semibold text-[#14243A] underline-offset-4 hover:text-[#0E9F6E] hover:underline"
+              >
+                {isAuthenticated ? 'Browse active listings →' : 'Sign in to explore items →'}
               </Link>
             </div>
           </motion.div>
@@ -202,16 +209,22 @@ export function LandingPage() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="mb-6 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-bold uppercase tracking-wider text-[#64748B]">
-              Platform Snapshot (Sample Demonstration Metrics)
+              Platform Capabilities
             </h2>
-            <span className="text-xs text-[#64748B]">Live sample catalog: {items.length} active reports</span>
+            <span className="text-xs text-[#64748B]">
+              {isAuthenticated ? `Active catalog: ${items.length} reports` : 'Sign in to view live recovery reports'}
+            </span>
           </div>
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {[
-              { label: 'Active Sample Reports', value: `${items.length}`, note: 'Lost & Found public entries' },
+              {
+                label: 'Active Reports',
+                value: isAuthenticated ? `${items.length}` : 'Protected',
+                note: isAuthenticated ? 'Lost & Found entries' : 'Visible after member sign-in',
+              },
               { label: 'Verification Safeguard', value: '100%', note: 'Private details hidden publicly' },
               { label: 'Recovery Workflow', value: '5 Steps', note: 'Tracked from report to handover' },
-              { label: 'Demo Match Precision', value: '88–92%', note: 'Multi-factor candidate scoring' },
+              { label: 'AI Agent Pipeline', value: '4 Agents', note: 'Visual, semantic, GPS & verification' },
             ].map((stat) => (
               <div key={stat.label} className="rounded-2xl border border-[#E5EAF0] bg-white p-6 shadow-xs">
                 <p className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">{stat.label}</p>
@@ -258,47 +271,78 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* Recently Found Items */}
+      {/* Recently Found Items (Authenticated Only) */}
       <section className="border-b border-[#E5EAF0] bg-[#F7F9FC] py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-[#0E9F6E]">Public Feed</span>
-              <h2 className="mt-2 text-3xl font-extrabold text-[#14243A]">Recently Found Items</h2>
-              <p className="mt-2 text-sm text-[#64748B]">
-                Only general location and public item attributes are visible. Confidential proof remains protected.
+          {!isAuthenticated ? (
+            <div className="rounded-3xl border border-[#E5EAF0] bg-white p-8 text-center shadow-xs sm:p-12">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#DDF7EC] text-[#0E9F6E]">
+                <Lock className="h-6 w-6" aria-hidden="true" />
+              </div>
+              <h2 className="mt-4 text-2xl font-extrabold text-[#14243A]">
+                Protected Lost &amp; Found Directory
+              </h2>
+              <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-[#64748B]">
+                To protect community privacy and prevent false claims, active lost and found item listings are only visible after signing in.
               </p>
-            </div>
-            <Link
-              to="/explore?type=found"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5EAF0] bg-white px-4 py-2.5 text-sm font-semibold text-[#14243A] transition-colors hover:border-[#0E9F6E] hover:text-[#0E9F6E]"
-            >
-              View All Found Items
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
-          </div>
-
-          {recentlyFound.length === 0 ? (
-            <div className="mt-8">
-              <EmptyState
-                title="No found items reported yet"
-                description="Found belongings submitted by the community will appear here."
-                action={
-                  <Link
-                    to="/dashboard/report-found"
-                    className="rounded-xl bg-[#0E9F6E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0B875D]"
-                  >
-                    Report a Found Item
-                  </Link>
-                }
-              />
+              <div className="mt-6 flex flex-wrap justify-center gap-3">
+                <Link
+                  to="/login"
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#0E9F6E] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#0B875D]"
+                >
+                  Sign In to Explore Items
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+                <Link
+                  to="/register"
+                  className="inline-flex items-center rounded-xl border border-[#E5EAF0] bg-[#F7F9FC] px-5 py-2.5 text-sm font-semibold text-[#14243A] hover:border-[#0E9F6E]"
+                >
+                  Create Account
+                </Link>
+              </div>
             </div>
           ) : (
-            <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              {recentlyFound.map((item) => (
-                <ItemCard key={item.id} item={item} />
-              ))}
-            </div>
+            <>
+              <div className="flex flex-wrap items-end justify-between gap-4">
+                <div>
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#0E9F6E]">Member Feed</span>
+                  <h2 className="mt-2 text-3xl font-extrabold text-[#14243A]">Recently Found Items</h2>
+                  <p className="mt-2 text-sm text-[#64748B]">
+                    Only general location and public item attributes are visible. Confidential proof remains protected.
+                  </p>
+                </div>
+                <Link
+                  to="/explore?type=found"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5EAF0] bg-white px-4 py-2.5 text-sm font-semibold text-[#14243A] transition-colors hover:border-[#0E9F6E] hover:text-[#0E9F6E]"
+                >
+                  View All Found Items
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              </div>
+
+              {recentlyFound.length === 0 ? (
+                <div className="mt-8">
+                  <EmptyState
+                    title="No found items reported yet"
+                    description="Found belongings submitted by the community will appear here."
+                    action={
+                      <Link
+                        to="/dashboard/report-found"
+                        className="rounded-xl bg-[#0E9F6E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0B875D]"
+                      >
+                        Report a Found Item
+                      </Link>
+                    }
+                  />
+                </div>
+              ) : (
+                <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                  {recentlyFound.map((item) => (
+                    <ItemCard key={item.id} item={item} />
+                  ))}
+                </div>
+              )}
+            </>
           )}
         </div>
       </section>
@@ -353,10 +397,10 @@ export function LandingPage() {
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
             <Link
-              to="/explore"
+              to={isAuthenticated ? '/explore' : '/login'}
               className="inline-flex min-h-12 items-center rounded-xl border border-white/25 px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/10"
             >
-              Explore Public Items
+              {isAuthenticated ? 'Explore Items' : 'Sign In to Explore'}
             </Link>
           </div>
         </div>

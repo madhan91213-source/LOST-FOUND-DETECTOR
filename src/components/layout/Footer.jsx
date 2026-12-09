@@ -31,7 +31,7 @@ export function Footer() {
             <ul className="mt-4 space-y-2.5 text-sm">
               <li>
                 <Link to="/explore" className="text-slate-400 transition-colors hover:text-white">
-                  Explore Public Items
+                  Explore Items
                 </Link>
               </li>
               <li>
@@ -81,7 +81,7 @@ export function Footer() {
 
         <div className="mt-10 flex flex-col items-center justify-between gap-4 border-t border-white/10 pt-6 text-xs text-slate-400 sm:flex-row">
           <p>&copy; {CURRENT_YEAR} Lost &amp; Found Detective. Public Recovery Platform.</p>
-          <p>Phase 1 Frontend Preview — Structured for Supabase, Express &amp; Gemini integration.</p>
+          <p>Powered by React, Supabase &amp; Gemini 2.5 Flash Multi-Agent Architecture.</p>
         </div>
       </div>
     </footer>
