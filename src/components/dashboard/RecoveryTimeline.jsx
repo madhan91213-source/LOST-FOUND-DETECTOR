@@ -43,13 +43,11 @@ export function RecoveryTimeline({ currentStage = 1, stageDates = {} }) {
                 <p className="text-sm font-bold text-[#14243A]">
                   {stepNumber}. {stage.label}
                 </p>
-                {timestamp ? (
+                {timestamp && (
                   <span className="inline-flex items-center gap-1 text-xs font-medium text-[#0E9F6E]">
                     <Clock className="h-3.5 w-3.5" aria-hidden="true" />
                     {formatDateTime(timestamp)}
                   </span>
-                ) : (
-                  <span className="text-xs text-[#64748B]">Pending</span>
                 )}
               </div>
               <p className="mt-1 text-xs text-[#64748B]">{stage.description}</p>

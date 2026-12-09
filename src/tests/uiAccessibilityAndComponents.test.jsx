@@ -6,6 +6,7 @@ import { ItemCard } from '../components/items/ItemCard';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { EmptyState } from '../components/common/EmptyState';
 import { ErrorBoundary } from '../components/common/ErrorBoundary';
+import { RecoveryTimeline } from '../components/dashboard/RecoveryTimeline';
 
 const authState = {
   isAuthenticated: false,
@@ -110,5 +111,10 @@ describe('UI Accessibility, Layout Guards & Component Rendering', () => {
     const fallbackHtml = renderToStaticMarkup(boundary.render());
     expect(fallbackHtml).toContain('role="alert"');
     expect(fallbackHtml).toContain('Something went wrong');
+
+    const timelineHtml = renderToStaticMarkup(
+      <RecoveryTimeline currentStage={3} stageDates={{ reported: '2026-12-08T10:00:00Z' }} />
+    );
+    expect(timelineHtml).not.toContain('Pending');
   });
 });
