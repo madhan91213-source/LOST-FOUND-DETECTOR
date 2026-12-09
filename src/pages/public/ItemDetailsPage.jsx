@@ -1,23 +1,17 @@
-import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Calendar,
-  CheckCircle2,
   MapPin,
-  MessageSquare,
   Palette,
-  PlusCircle,
   ShieldCheck,
   Tag,
 } from 'lucide-react';
 import { useAppData } from '../../context/AppDataContext';
-import { useAuth } from '../../context/AuthContext';
 import { sanitizePublicItem } from '../../services/itemService';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { LocationMap } from '../../components/items/LocationMap';
-import { Modal } from '../../components/common/Modal';
 import { EmptyState } from '../../components/common/EmptyState';
 import { LoadingSkeleton } from '../../components/common/LoadingSkeleton';
 import { formatDateTime } from '../../utils/formatters';
@@ -25,12 +19,7 @@ import { formatDateTime } from '../../utils/formatters';
 export function ItemDetailsPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { items, itemsLoading, addNotification } = useAppData();
-  const { isAuthenticated } = useAuth();
-  const [contactOpen, setContactOpen] = useState(false);
-  const [messageText, setMessageText] = useState('');
-  const [messageError, setMessageError] = useState('');
-  const [sentConfirmation, setSentConfirmation] = useState(false);
+  const { items, itemsLoading } = useAppData();
 
   const rawItem = items.find((i) => i.id === id);
   const item = sanitizePublicItem(rawItem);
@@ -71,29 +60,6 @@ export function ItemDetailsPage() {
       </div>
     );
   }
-
-  const similarActionRoute =
-    item.type === 'lost' ? '/dashboard/report-found' : '/dashboard/report-lost';
-  const similarActionLabel =
-    item.type === 'lost' ? 'I Found a Similar Item' : 'I Lost a Similar Item';
-
-  const handleContactSubmit = (e) => {
-    e.preventDefault();
-    if (!messageText.trim() || messageText.trim().length < 10) {
-      setMessageError('Please include at least 10 characters explaining how this item relates to you.');
-      return;
-    }
-    setMessageError('');
-    addNotification({
-      type: 'recovery_update',
-      title: `Platform Inquiry Logged: ${item.name}`,
-      message:
-        'Your moderated message has been queued for platform-mediated contact once verification checks align.',
-      actionUrl: `/items/${item.id}`,
-    });
-    setSentConfirmation(true);
-    setMessageText('');
-  };
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -203,120 +169,9 @@ export function ItemDetailsPage() {
                 </span>
               </div>
             )}
-
-            <div className="mt-6 space-y-3">
-              <button
-                type="button"
-                onClick={() => {
-                  setSentConfirmation(false);
-                  setContactOpen(true);
-                }}
-                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#0E9F6E] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#0B875D]"
-              >
-                <MessageSquare className="h-4 w-4" aria-hidden="true" />
-                Contact via Platform
-              </button>
-
-              <Link
-                to={similarActionRoute}
-                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#14243A] bg-white px-4 py-2.5 text-sm font-semibold text-[#14243A] transition-colors hover:bg-[#14243A] hover:text-white"
-              >
-                <PlusCircle className="h-4 w-4" aria-hidden="true" />
-                {similarActionLabel}
-              </Link>
-            </div>
           </div>
         </div>
       </div>
-
-      <Modal
-        open={contactOpen}
-        onClose={() => setContactOpen(false)}
-        title={`Platform Message: ${item.name}`}
-      >
-        {!isAuthenticated ? (
-          <div className="space-y-4">
-            <p className="text-sm text-[#64748B]">
-              To prevent spam and protect reporter identities, please sign in before initiating a moderated recovery inquiry.
-            </p>
-            <div className="flex justify-end gap-3">
-              <button
-                type="button"
-                onClick={() => setContactOpen(false)}
-                className="rounded-xl border border-[#E5EAF0] px-4 py-2 text-sm font-semibold text-[#64748B]"
-              >
-                Cancel
-              </button>
-              <Link
-                to="/login"
-                className="rounded-xl bg-[#0E9F6E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0B875D]"
-              >
-                Sign In to Continue
-              </Link>
-            </div>
-          </div>
-        ) : sentConfirmation ? (
-          <div className="space-y-4 text-center">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#DDF7EC] text-[#0E9F6E]">
-              <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
-            </div>
-            <p className="text-sm font-semibold text-[#14243A]">Inquiry logged safely</p>
-            <p className="text-xs text-[#64748B]">
-              Direct contact details remain hidden. You will receive a notification once ownership verification or administrator review progresses.
-            </p>
-            <button
-              type="button"
-              onClick={() => setContactOpen(false)}
-              className="rounded-xl bg-[#14243A] px-5 py-2 text-sm font-semibold text-white"
-            >
-              Done
-            </button>
-          </div>
-        ) : (
-          <form onSubmit={handleContactSubmit} className="space-y-4">
-            <p className="text-xs leading-relaxed text-[#64748B]">
-              Send a brief note describing why you believe this report matches your item. Do not include sensitive identity numbers in initial messages.
-            </p>
-            <div>
-              <label htmlFor="contact-msg" className="mb-1.5 block text-sm font-semibold text-[#14243A]">
-                Your Message
-              </label>
-              <textarea
-                id="contact-msg"
-                rows={4}
-                autoFocus
-                value={messageText}
-                onChange={(e) => {
-                  setMessageText(e.target.value);
-                  if (messageError) setMessageError('');
-                }}
-                placeholder="Example: I lost a matching navy Peak Design backpack near Grand Central at 6:15 PM..."
-                className="w-full rounded-xl border border-[#E5EAF0] px-3.5 py-2.5 text-sm text-[#172B45] focus:border-[#0E9F6E] focus:outline-none"
-              />
-              {messageError && (
-                <p role="alert" className="mt-1 text-xs font-medium text-rose-600">
-                  {messageError}
-                </p>
-              )}
-            </div>
-            <div className="flex justify-end gap-2.5">
-              <button
-                type="button"
-                onClick={() => setContactOpen(false)}
-                className="rounded-xl border border-[#E5EAF0] px-4 py-2 text-sm font-semibold text-[#64748B]"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="rounded-xl bg-[#0E9F6E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0B875D]"
-              >
-                Send Platform Inquiry
-              </button>
-            </div>
-          </form>
-        )}
-      </Modal>
     </div>
   );
 }
