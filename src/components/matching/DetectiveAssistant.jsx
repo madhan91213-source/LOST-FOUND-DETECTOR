@@ -20,6 +20,20 @@ const QUICK_PROMPTS = [
   'Missing brown leather wallet around Bryant Park',
 ];
 
+function renderFormattedText(text) {
+  const parts = String(text || '').split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**')) {
+      return (
+        <strong key={idx} className="font-semibold text-[#14243A]">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    return <span key={idx}>{part}</span>;
+  });
+}
+
 export function DetectiveAssistant() {
   const { items } = useAppData();
   const [open, setOpen] = useState(false);
@@ -85,7 +99,7 @@ export function DetectiveAssistant() {
   };
 
   return (
-    <div className="fixed right-4 bottom-4 z-40 sm:right-6 sm:bottom-6">
+    <div className="fixed right-4 bottom-4 z-50 sm:right-6 sm:bottom-6">
       <AnimatePresence>
         {open && (
           <motion.section
@@ -94,7 +108,7 @@ export function DetectiveAssistant() {
             exit={{ opacity: 0, y: 16, scale: 0.97 }}
             transition={{ duration: 0.2 }}
             aria-label="Detective AI Assistant"
-            className="mb-3 flex h-[500px] w-[min(92vw,390px)] flex-col overflow-hidden rounded-2xl border border-[#E5EAF0] bg-white shadow-2xl"
+            className="mb-3 flex h-[500px] w-[min(92vw,390px)] flex-col overflow-hidden rounded-2xl border border-[#E5EAF0] bg-white opacity-100 shadow-2xl"
           >
             {/* Header */}
             <div className="flex items-center justify-between bg-[#14243A] px-4 py-3.5 text-white">
@@ -142,7 +156,7 @@ export function DetectiveAssistant() {
                         {msg.aiModeLabel}
                       </span>
                     )}
-                    <p>{msg.text}</p>
+                    <p>{renderFormattedText(msg.text)}</p>
 
                     {msg.trace && msg.trace.length > 0 && (
                       <div className="mt-2.5 rounded-xl bg-[#F7F9FC] p-2.5 text-[11px] text-[#64748B]">

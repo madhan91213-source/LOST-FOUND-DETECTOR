@@ -80,7 +80,7 @@ export function LoginPage() {
                 name="email"
                 type="email"
                 autoComplete="username"
-                autocorrect="off"
+                autoCorrect="off"
                 autoCapitalize="none"
                 spellCheck={false}
                 required

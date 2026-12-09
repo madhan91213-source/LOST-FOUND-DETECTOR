@@ -110,7 +110,7 @@ export async function answerDetectiveQuery(query, publicItems = []) {
 
   const prompt = `You are the Lost & Found Detective AI Assistant. A user wrote: "${query}".
 Active sanitized public catalog: ${JSON.stringify(compactCatalog)}.
-Reply concisely in 2-3 sentences explaining which candidate item IDs (if any) are the strongest matches based on item attributes, location, and timing, and advise them on the next step (inspect item or file a report). Never invent items not in the catalog.`;
+Reply concisely in 2-3 sentences of plain text (no markdown asterisks or bullet lists) explaining which candidate item(s), if any, are the strongest matches based on item attributes, location, and timing, and advise them on the next step (inspect item or file a report). Never invent items not in the catalog.`;
 
   const result = await callGemini([{ text: prompt }], apiKey);
   return {

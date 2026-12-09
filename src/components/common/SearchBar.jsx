@@ -22,7 +22,7 @@ export function SearchBar({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        autocorrect="off"
+        autoCorrect="off"
         autoCapitalize="none"
         spellCheck={false}
         className="min-h-11 w-full rounded-xl border border-[#E5EAF0] bg-white py-2.5 pr-10 pl-10 text-sm text-[#172B45] placeholder:text-[#64748B] transition-colors focus:border-[#0E9F6E] focus:outline-none"

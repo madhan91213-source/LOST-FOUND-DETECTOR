@@ -138,7 +138,7 @@ export function RegisterPage() {
                 name="email"
                 type="email"
                 autoComplete="email"
-                autocorrect="off"
+                autoCorrect="off"
                 autoCapitalize="none"
                 spellCheck={false}
                 required

@@ -58,9 +58,9 @@ export function Modal({ open, onClose, title, children, maxWidth = 'max-w-lg' })
       className={`m-auto w-[calc(100%-2rem)] ${maxWidth} rounded-2xl border border-[#E5EAF0] bg-white p-0 text-[#172B45] shadow-xl`}
     >
       <div className="flex items-center justify-between border-b border-[#E5EAF0] px-6 py-4">
-        <h1 id={titleId} className="text-lg font-bold text-[#14243A]">
+        <h2 id={titleId} className="text-lg font-bold text-[#14243A]">
           {title}
-        </h1>
+        </h2>
         <button
           type="button"
           onClick={() => dialogRef.current?.close()}
