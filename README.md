@@ -2,6 +2,9 @@
 
 > **An AI-powered, privacy-first recovery network that turns fragmented lost-and-found reports into an autonomous multi-agent investigation and verified handover pipeline.**
 
+**Live Deployment:** https://lostfounddetection.vercel.app/
+
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Vercel-0E9F6E?style=flat-square&logo=vercel)](https://lostfounddetection.vercel.app/)
 ![React](https://img.shields.io/badge/React-19-14243A?style=flat-square&logo=react)
 ![Vite](https://img.shields.io/badge/Vite-8-0E9F6E?style=flat-square&logo=vite)
 ![TailwindCSS](https://img.shields.io/badge/Tailwind_CSS-4-0B1728?style=flat-square&logo=tailwindcss)
