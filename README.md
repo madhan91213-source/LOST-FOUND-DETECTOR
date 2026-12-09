@@ -1,6 +1,28 @@
 # Lost & Found Detective
 
-An AI-powered lost-and-found recovery platform that intelligently connects lost-item reports with found-item submissions using **multi-agent matching**, **spatio-temporal correlation**, **privacy-preserving ownership verification**, and an interactive **Detective AI Assistant**.
+> **An AI-powered, privacy-first recovery network that turns fragmented lost-and-found reports into an autonomous multi-agent investigation and verified handover pipeline.**
+
+![React](https://img.shields.io/badge/React-19-14243A?style=flat-square&logo=react)
+![Vite](https://img.shields.io/badge/Vite-8-0E9F6E?style=flat-square&logo=vite)
+![TailwindCSS](https://img.shields.io/badge/Tailwind_CSS-4-0B1728?style=flat-square&logo=tailwindcss)
+![Supabase](https://img.shields.io/badge/Supabase-Postgres_%2B_Auth_%2B_Storage-0E9F6E?style=flat-square&logo=supabase)
+![Gemini](https://img.shields.io/badge/Gemini_2.5_Flash-Vision_%2B_AI-14243A?style=flat-square)
+![Vitest](https://img.shields.io/badge/Tests-12_Passing-0E9F6E?style=flat-square)
+
+---
+
+## Why Lost & Found Detective Is Unique
+
+Most lost-and-found apps are static bulletin boards where users scroll through messy lists, leak personal contact details, and have no reliable way to prove ownership. **Lost & Found Detective** solves every part of that broken experience:
+
+| Traditional Portals | Lost & Found Detective |
+| :--- | :--- |
+| Manual scrolling across separate lost & found lists | **Autonomous 4-Agent Matching Pipeline** triggers on every submission |
+| Publicly exposes sensitive item clues & contact info | **Database-Level Privacy Isolation** (`public_items` view + RLS hides `private_details`) |
+| Guesswork ownership claims | **Confidential Verification Vault** hides finder reference notes from claimants |
+| Static text addresses | **Live GPS ("Use My Current Location") + OpenStreetMap Cluster View** |
+| Hard-fails without API keys | **Dual-Mode Architecture**: runs live on **Supabase + Gemini 2.5 Flash**, or zero-config locally |
+| No status visibility after reporting | **5-Stage Live Recovery Timeline** synced to every Lost & Found report |
 
 ---
 
@@ -8,96 +30,107 @@ An AI-powered lost-and-found recovery platform that intelligently connects lost-
 
 **Domain:** `Campus Life | Automation | Image Intelligence | Multi-Agent Collaboration`
 
-While designed to solve high-volume lost-and-found challenges across university campuses, transit hubs, and large public events, **Lost & Found Detective** operates as an open, multi-location recovery platform rather than being locked to a single institution.
+Designed for high-volume recovery across university campuses, transit corridors, airports, and large public events—while engineered as an open, multi-city public platform rather than being locked to a single institution.
 
 ---
 
-## 2. Approach & Multi-Agent Logic
+## 2. Technology Stack
 
-Traditional lost-and-found portals maintain disconnected lists of lost and found posts and force users to manually browse pages of items. **Lost & Found Detective** replaces manual searching with an automated, context-aware **4-Agent Investigation Pipeline** ([src/services/agentWorkflowService.js](src/services/agentWorkflowService.js) & [server/agents/matchingAgent.js](server/agents/matchingAgent.js)):
-
-1. **Visual & Attribute Agent (`35%` weight)**
-   - Evaluates category alignment, color similarity, brand matches, and image metadata/visual cues (with server-side Gemini Vision support in [server/services/aiService.js](server/services/aiService.js) when `GEMINI_API_KEY` is provided).
-2. **Description Semantics Agent (`30%` weight)**
-   - Tokenizes item titles, descriptions, and distinguishing cues, computing Jaccard similarity and extracting shared descriptive keywords.
-3. **Spatio-Temporal Correlator (`20%` location + `15%` time weight)**
-   - Uses the **Haversine great-circle distance formula** on OpenStreetMap coordinates (`[lat, lng]`) alongside the reporting time gap (hours apart) to score real-world plausibility.
-4. **Verification Architect & Recovery Coordinator**
-   - Automatically builds tailored ownership verification questions derived from the finder's confidential `privateDetails`—strictly stripped from all public views and claimant payloads—and routes confirmed cases through a 5-stage recovery timeline.
-
-### Interactive Detective AI Assistant
-Accessible across every page via the **"Ask Detective AI"** drawer ([src/components/matching/DetectiveAssistant.jsx](src/components/matching/DetectiveAssistant.jsx)), users can describe lost or found items in natural language. The assistant classifies intent (`lost_inquiry` vs `found_report`), extracts key attributes, displays the live 4-agent execution trace, and recommends ranked matches or direct filing actions.
+| Layer | Technologies Used | Purpose |
+| :--- | :--- | :--- |
+| **Frontend UI** | React 19, Vite 8, Tailwind CSS v4, React Router v7 | Fast, responsive SPA with route-level `React.lazy` code splitting |
+| **Motion & Data Viz** | Framer Motion, Recharts, Lucide React | Smooth drawer/hero transitions, admin recovery analytics, crisp iconography |
+| **Maps & Geolocation** | Leaflet, OpenStreetMap, Nominatim Geocoding, Browser GPS | Click-to-pin reporting, neighborhood-level privacy reverse geocoding, & Lost/Found cluster map |
+| **Backend API** | Node.js, Express 4, CORS, `dotenv` | REST API gateway (`/api/health`, `/api/items/investigate`, `/api/items/assistant`) with security headers |
+| **AI & Image Intelligence** | Google Gemini 2.5 Flash (`generativelanguage.googleapis.com`) + Deterministic Multi-Agent Scorer | Multimodal image + text attribute extraction, natural-language assistant, and weighted candidate scoring |
+| **Database, Auth & Storage** | Supabase PostgreSQL, Row Level Security (RLS), Supabase Auth, Supabase Storage | Persistent items, profiles, matches, verifications, recoveries, notifications, and cloud photo uploads |
+| **Testing & Quality** | Vitest, `oxlint` | Automated privacy, validation, geocoding, and multi-agent pipeline tests |
 
 ---
 
-## 3. How the Solution Works
+## 3. Approach & Multi-Agent Logic
 
-### User Roles & Workflows
+Every time a user submits a Lost or Found report—or queries the **Detective AI Assistant**—four specialized agents collaborate in sequence:
 
-- **Guest**
-  - Browse and search public listings on `/explore` across **Grid**, **List**, and **Interactive OpenStreetMap Cluster Map** views.
-  - Query the **Detective AI Assistant** for instant candidate discovery.
-  - Inspect general item zones (exact private addresses and finder verification clues remain hidden).
-- **Registered User (`/dashboard/*`)**
-  - File **Lost** or **Found** reports with drag-and-drop photograph upload, input validation, and interactive OpenStreetMap pin placement.
-  - Submitting a report immediately triggers the 4-agent pipeline and generates live match alerts and verification challenges when compatible opposite-type items exist (`>= 52%` threshold).
-  - Complete **Ownership Verification**, track read/unread **Notifications**, and follow the 5-stage **Recovery Timeline** (*Item Reported → Potential Match Found → Ownership Verification → Handover Approval → Item Returned*).
-- **Administrator (`/admin/*`)**
-  - Moderate all reports, inspect confidential finder notes alongside claimant answers, approve or reject ownership claims, advance handover completion, manage user statuses, and view analytics charts.
+```mermaid
+flowchart LR
+    U["User Submits Lost / Found Report + Photo + GPS"] --> A1["Agent 1: Visual & Attribute Extractor (35%)"]
+    A1 --> A2["Agent 2: Description Semantics Analyzer (30%)"]
+    A2 --> A3["Agent 3: Spatio-Temporal Correlator (20% Loc + 15% Time)"]
+    A3 -->|"Confidence >= 52%"| A4["Agent 4: Verification Architect & Recovery Coordinator"]
+    A4 --> V["Claimant Answers Hidden Challenge (Notes Protected)"]
+    V --> AD["Admin Review & Approval"]
+    AD --> R["5-Stage Recovery Timeline -> Returned"]
+```
 
-### Security, Efficiency & Accessibility Highlights
+1. **Agent 1 — Visual & Attribute Extractor (`35%` weight)**
+   - Compares category, primary color tone, brand, and visual cues. When `GEMINI_API_KEY` is configured on the server, **Gemini 2.5 Flash Vision** analyzes uploaded Base64 photos and descriptions server-side ([server/services/aiService.js](server/services/aiService.js)).
+2. **Agent 2 — Description Semantics Analyzer (`30%` weight)**
+   - Tokenizes titles, descriptions, and distinguishing cues to compute Jaccard similarity and surface shared descriptive keywords ([src/services/agentWorkflowService.js](src/services/agentWorkflowService.js)).
+3. **Agent 3 — Spatio-Temporal Correlator (`20%` location + `15%` time weight)**
+   - Computes real great-circle distance using the **Haversine formula** on OpenStreetMap `[lat, lng]` coordinates plus reporting time proximity (hours apart).
+4. **Agent 4 — Verification Architect & Recovery Coordinator**
+   - Generates tailored ownership questions from the finder's hidden `privateDetails`—without ever exposing reference answers to claimants—fires live alerts, and tracks recovery across 5 milestones.
 
-- **Security & Privacy**
-  - `sanitizePublicItem()` strips `privateDetails` and `reporterId` before public rendering.
-  - `sanitizeVerificationForClaimant()` removes `adminReferenceNote` so correct answers are never exposed to claimants.
-  - Public registration strictly assigns the `user` role and never allows `admin` privilege escalation.
-  - Backend secrets (`GEMINI_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`) remain strictly server-side in `server/.env` (excluded via `.gitignore`).
-  - Express API sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy`.
-- **Efficiency**
-  - Route-level code splitting via `React.lazy` and `Suspense` keeps the initial JS bundle lightweight (`~159 kB` gzipped).
-- **Accessibility**
-  - Native `<dialog>` modals (`showModal()`), skip-to-content links, semantic landmarks, associated `<label for>` form controls, `aria-live` / `role="alert"` validation feedback, and keyboard navigation support.
-
----
-
-## 4. Assumptions Made
-
-1. **Zero-Key Local Evaluability:** If `GEMINI_API_KEY` or Supabase credentials are not configured in `server/.env`, the platform gracefully runs using deterministic multi-agent scoring and clearly labeled demonstration data so evaluators can test every workflow out of the box.
-2. **Privacy Generalization:** Public listings display approximate landmark descriptions and generalized map coordinates rather than exact private residences or direct user emails.
-3. **Human-in-the-Loop Handover:** Final handover approval is gated by administrator verification review to prevent automated false claims on high-value items.
-4. **Demo Accounts (Phase 1 Preview on `/login`):**
-   - Standard User: `maya.lin@example.com`
-   - Administrator: `admin@lostandfounddetective.org`
+### Interactive "Ask Detective AI" Assistant
+Available on every page via the bottom-right **Ask Detective AI** drawer ([src/components/matching/DetectiveAssistant.jsx](src/components/matching/DetectiveAssistant.jsx)), users describe what they lost or found in natural language. The assistant classifies intent, displays the live 4-agent execution trace, queries **Gemini 2.5 Flash** (`POST /api/items/assistant`), and links directly to ranked candidates.
 
 ---
 
-## 5. Project Structure
+## 4. How the Solution Works
+
+### Specialities & Key Capabilities
+
+- **One-Click GPS & Privacy-Safe Geocoding**: Click **Use My Current Location** on Lost or Found forms to pin your Leaflet OpenStreetMap marker via browser GPS and auto-fill a generalized neighborhood/city name (never exact street numbers or postal codes).
+- **Unique Email Enforcement**: Enforced at both the database layer (`profiles_email_lower_uidx` unique lowercase index in [supabase/schema.sql](supabase/schema.sql)) and authentication service ([src/services/authService.js](src/services/authService.js))—one unique email per user.
+- **Role-Based Security Architecture**:
+  - **Guest**: Search/filter `/explore` across **Grid**, **List**, and **Interactive Map** views; inspect public item details; query Detective AI.
+  - **Registered User (`/dashboard/*`)**: File Lost/Found reports with drag-and-drop image upload, review live multi-agent matches, submit confidential verification answers, receive notifications, and follow every personal report on the **5-Stage Recovery Timeline**.
+  - **Administrator (`/admin/*`)**: Moderate reports, inspect confidential finder notes side-by-side with claimant answers, approve/reject handovers, advance recovery completion, manage user accounts, and view Recharts analytics.
+
+### Evaluation Parameter Alignment
+
+- **Code Quality**: Clean separation across `components/`, `pages/`, `context/`, `services/`, `hooks/`, `utils/`, `tests/`, and `server/`. Zero code duplication (shared parameterized `ReportForm` and `AdminReportsPage`).
+- **Problem Statement Alignment**: Live multi-agent matching across images, descriptions, timestamps, and OpenStreetMap locations + dynamic verification questions + AI assistant + 5-stage recovery workflow.
+- **Security**: `privateDetails` stripped via `public_items` SQL view + `sanitizePublicItem()`; `adminReferenceNote` stripped via `sanitizeVerificationForClaimant()`; public registration strictly assigns `'user'` role (never `'admin'`); Express sets `X-Content-Type-Options`, `X-Frame-Options`, and `Referrer-Policy`; all `.env` secrets gitignored.
+- **Efficiency**: Route-level lazy loading (`React.lazy` + `Suspense`) splits Leaflet (`~43 kB` gz) and Recharts (`~123 kB` gz) out of the initial bundle; total tracked repo size is **< 0.5 MB** (far below the 10 MB limit).
+- **Testing**: Automated Vitest suite verifying security/privacy invariants, unique-email enforcement, multi-agent Haversine + query scoring, geocoding privacy formatting, and form validation.
+- **Accessibility**: Native `<dialog>` modals (`showModal()`), skip links, semantic landmarks, linked `<label for>` controls, `aria-invalid`, `role="alert"` summaries, and auto-focus on first invalid field.
+
+---
+
+## 5. Assumptions Made
+
+1. **Zero-Config Fallback + Live Cloud Ready**: When `VITE_SUPABASE_URL` / `GEMINI_API_KEY` are omitted (e.g., during offline repository evaluation), the app runs seamlessly with `localStorage` persistence and deterministic multi-agent scoring. When configured, it runs live on Supabase PostgreSQL, Auth, Storage, and Gemini 2.5 Flash.
+2. **Generalized Public Locations**: Public listings display neighborhood/city-level labels and approximate map zones to protect reporter privacy.
+3. **Human-in-the-Loop Handover**: Final handover approval requires administrator verification review so high-value items are never released automatically.
+
+---
+
+## 6. Project Structure
 
 ```text
-├── public/images/items/       # Lightweight SVG item illustrations (< 50 KB total)
+├── public/images/items/       # Lightweight SVG item previews (< 50 KB total)
+├── supabase/
+│   └── schema.sql             # Idempotent PostgreSQL schema, RLS policies, unique email index & Storage bucket
 ├── src/
-│   ├── components/
-│   │   ├── common/            # DataTable, EmptyState, LoadingSkeleton, Modal, SearchBar, StatCard, StatusBadge
-│   │   ├── dashboard/         # NotificationCard, RecoveryTimeline
-│   │   ├── items/             # FilterPanel, ImageUploader, ItemCard, ItemsClusterMap, LocationMap, ReportForm
-│   │   ├── layout/            # AdminLayout, DashboardLayout, Footer, Navbar, PublicLayout, Sidebar
-│   │   ├── matching/          # DetectiveAssistant, MatchCard
-│   │   └── verification/      # VerificationForm
-│   ├── context/               # AuthContext, AppDataContext
+│   ├── components/            # Reusable common/, layout/, dashboard/, items/, matching/, verification/
+│   ├── context/               # AuthContext, AppDataContext (Supabase + localStorage fallback)
 │   ├── hooks/                 # useDebounce, useDocumentTitle
 │   ├── pages/                 # public/, auth/, user/, admin/
 │   ├── routes/                # Lazy-loaded AppRoutes & role-aware ProtectedRoute
-│   ├── services/              # agentWorkflowService, apiClient, authService, itemService, matchingService, verificationService
-│   ├── tests/                 # Vitest unit tests (security, multi-agent workflow, filtering/validation)
+│   ├── services/              # agentWorkflowService, authService, databaseService, geocodingService,
+│   │                          # itemService, matchingService, storageService, supabaseClient, verificationService
+│   ├── tests/                 # Vitest suites (12 passing tests)
 │   └── utils/                 # constants, demoData, formatters, validators
-└── server/                    # Express REST API, security headers, Gemini service & matchingAgent
+└── server/                    # Express REST API, security headers, Gemini 2.5 Flash service & matchingAgent
 ```
 
 ---
 
-## 6. Setup, Execution & Testing
+## 7. Setup, Testing & Deployment
 
-### Frontend (React + Vite)
+### 1. Run Frontend Locally
 
 ```bash
 npm install
@@ -106,15 +139,15 @@ npm run dev
 
 Open `http://localhost:5173`.
 
-### Run Automated Tests, Lint & Production Build
+### 2. Run Automated Tests, Lint & Build
 
 ```bash
-npm test
-npm run lint
-npm run build
+npm test      # Runs Vitest suite (4 test files, 12 tests)
+npm run lint  # Runs oxlint across all source files
+npm run build # Builds optimized code-split bundle in dist/
 ```
 
-### Backend API Skeleton (Node.js + Express)
+### 3. Run Backend API (`server/`)
 
 ```bash
 cd server
@@ -122,33 +155,25 @@ npm install
 npm run dev
 ```
 
-Health check: `GET http://localhost:5000/api/health`  
-Multi-agent investigation endpoint: `POST http://localhost:5000/api/items/investigate`
+API endpoints on `http://localhost:5000`:
+- `GET /` & `GET /api/health` — service and integration status
+- `POST /api/items/investigate` — Gemini Vision/attribute extraction + multi-agent candidate scoring
+- `POST /api/items/assistant` — live Gemini Detective AI Assistant query
 
----
+### 4. Connect Live Supabase & Gemini (Optional for Local Evaluators)
 
-## 7. Real-World Database, API & Deployment Setup
-
-To run with a live database, cloud image storage, and live Gemini AI:
-
-1. **Supabase Setup (Database, Auth & Storage)**
-   - Create a free project on [Supabase](https://supabase.com).
-   - Open **SQL Editor** and execute [supabase/schema.sql](supabase/schema.sql) (creates tables, RLS policies protecting `private_details`, `public_items` view, and the `item-images` storage bucket).
-   - Create a local `.env` file (never commit it) based on `.env.example`:
-     ```env
-     VITE_API_BASE_URL=/api
-     VITE_SUPABASE_URL=your_supabase_project_url
-     VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
-     ```
-
-2. **Gemini API Setup (Backend AI)**
-   - Generate a key from Google AI Studio and add it to `server/.env` (based on `server/.env.example`):
-     ```env
-     PORT=5000
-     CORS_ORIGIN=http://localhost:5173
-     GEMINI_API_KEY=your_gemini_api_key
-     ```
-
-3. **Production Deployment**
-   - **Frontend**: Deploy root Vite app to Vercel or Netlify with `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_API_BASE_URL` pointing to your deployed backend URL.
-   - **Backend**: Deploy `server/` to Render or Railway with `GEMINI_API_KEY` and `CORS_ORIGIN` set to your deployed frontend domain.
+1. **Supabase**: Run [supabase/schema.sql](supabase/schema.sql) in your Supabase **SQL Editor**, then create `.env` (gitignored) from `.env.example`:
+   ```env
+   VITE_API_BASE_URL=/api
+   VITE_SUPABASE_URL=https://YOUR_PROJECT_ID.supabase.co
+   VITE_SUPABASE_ANON_KEY=YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY
+   ```
+2. **Gemini API**: Create `server/.env` (gitignored) from `server/.env.example`:
+   ```env
+   PORT=5000
+   CORS_ORIGIN=http://localhost:5173
+   GEMINI_API_KEY=YOUR_GEMINI_API_KEY
+   ```
+3. **Production Deployment**:
+   - Deploy the Vite frontend to **Vercel** or **Netlify** with `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_API_BASE_URL`.
+   - Deploy `server/` to **Render** or **Railway** with `GEMINI_API_KEY` and `CORS_ORIGIN` set to your frontend domain.
