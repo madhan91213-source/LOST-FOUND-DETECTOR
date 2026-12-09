@@ -14,6 +14,7 @@ export function MyReportsPage() {
   const { user } = useAuth();
   const { items, isLiveDatabase, deleteItemReport } = useAppData();
   const [filterType, setFilterType] = useState('all');
+  const [statusTab, setStatusTab] = useState('all');
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
 
   const userReports = useMemo(() => {
@@ -22,8 +23,15 @@ export function MyReportsPage() {
       owned.length > 0 || isLiveDatabase || user?.id !== 'usr-101'
         ? owned
         : items.filter((i) => i.reporterId === 'usr-101');
-    return filterType === 'all' ? source : source.filter((i) => i.type === filterType);
-  }, [items, user, filterType, isLiveDatabase]);
+    return source
+      .filter((i) => filterType === 'all' || i.type === filterType)
+      .filter((i) => {
+        const isClosed = i.status === 'returned' || i.status === 'closed';
+        if (statusTab === 'active') return !isClosed;
+        if (statusTab === 'previous') return isClosed;
+        return true;
+      });
+  }, [items, user, filterType, statusTab, isLiveDatabase]);
 
   const columns = [
     {
@@ -100,7 +108,26 @@ export function MyReportsPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="inline-flex rounded-xl border border-[#E5EAF0] bg-white p-0.5">
+            {[
+              { id: 'all', label: 'All' },
+              { id: 'active', label: 'Active' },
+              { id: 'previous', label: 'Previous / Returned' },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setStatusTab(tab.id)}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  statusTab === tab.id ? 'bg-[#14243A] text-white' : 'text-[#64748B] hover:text-[#14243A]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
           <select
             aria-label="Filter my reports by type"
             value={filterType}

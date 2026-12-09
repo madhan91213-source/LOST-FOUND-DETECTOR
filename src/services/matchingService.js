@@ -6,10 +6,15 @@
 export const matchingService = {
   isLiveBackendConnected: false,
 
-  enrichMatchesWithItems(matches, items, { includeDismissed = true } = {}) {
+  enrichMatchesWithItems(
+    matches,
+    items,
+    { includeDismissed = true, includeReturned = true } = {}
+  ) {
     const itemMap = new Map(items.map((item) => [item.id, item]));
     return matches
       .filter((match) => includeDismissed || match.verificationStatus !== 'dismissed')
+      .filter((match) => includeReturned || match.verificationStatus !== 'returned')
       .map((match) => ({
         ...match,
         lostItem: itemMap.get(match.lostItemId) || null,

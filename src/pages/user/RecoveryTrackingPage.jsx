@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { Calendar, FilePlus2, MapPin, PackageCheck } from 'lucide-react';
+import { Calendar, CheckCircle2, FilePlus2, MapPin, PackageCheck } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useAppData } from '../../context/AppDataContext';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
@@ -47,7 +47,7 @@ function matchStatusToStage(verificationStatus) {
 export function RecoveryTrackingPage() {
   useDocumentTitle('Recovery Tracking');
   const { user } = useAuth();
-  const { items, matches, recoveries } = useAppData();
+  const { items, matches, recoveries, confirmMatchHandover } = useAppData();
 
   const trackedCases = useMemo(() => {
     const myItems = items.filter((item) => item.reporterId === user?.id);
@@ -79,6 +79,7 @@ export function RecoveryTrackingPage() {
         location: linkedRecovery?.handoverLocation || item.location,
         scheduledAt: linkedRecovery?.scheduledAt || item.dateTime,
         currentStage: derivedStage,
+        linkedMatch: linkedMatch || null,
         stageDates: linkedRecovery?.stageDates || {
           reported: item.createdAt || item.dateTime,
         },
@@ -168,6 +169,53 @@ export function RecoveryTrackingPage() {
                   stageDates={entry.stageDates}
                 />
               </div>
+
+              {entry.linkedMatch && entry.linkedMatch.verificationStatus === 'verified' && (
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#A7E8CE] bg-[#DDF7EC]/45 px-4 py-3">
+                  <div className="text-xs text-[#14243A]">
+                    <span className="font-bold">Mutual Handover Confirmation: </span>
+                    <span className={entry.linkedMatch.finderHandovered ? 'font-semibold text-[#0E9F6E]' : 'text-[#64748B]'}>
+                      Finder {entry.linkedMatch.finderHandovered ? '✓ Handovered' : 'Pending'}
+                    </span>
+                    <span className="mx-2 text-[#64748B]">&middot;</span>
+                    <span className={entry.linkedMatch.ownerHandovered ? 'font-semibold text-[#0E9F6E]' : 'text-[#64748B]'}>
+                      Owner {entry.linkedMatch.ownerHandovered ? '✓ Handovered' : 'Pending'}
+                    </span>
+                  </div>
+
+                  {entry.type === 'found' ? (
+                    entry.linkedMatch.finderHandovered ? (
+                      <span className="inline-flex items-center gap-1 rounded-lg border border-[#A7E8CE] bg-white px-3 py-1.5 text-xs font-semibold text-[#0B6E4F]">
+                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        You Marked Handovered (Waiting for Owner)
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => confirmMatchHandover(entry.linkedMatch, 'finder')}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#0E9F6E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0B875D]"
+                      >
+                        <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                        Mark Handovered
+                      </button>
+                    )
+                  ) : entry.linkedMatch.ownerHandovered ? (
+                    <span className="inline-flex items-center gap-1 rounded-lg border border-[#A7E8CE] bg-white px-3 py-1.5 text-xs font-semibold text-[#0B6E4F]">
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      You Confirmed Handovered (Waiting for Finder)
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => confirmMatchHandover(entry.linkedMatch, 'owner')}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#0E9F6E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0B875D]"
+                    >
+                      <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                      Mark Handovered
+                    </button>
+                  )}
+                </div>
+              )}
             </section>
           ))}
         </div>

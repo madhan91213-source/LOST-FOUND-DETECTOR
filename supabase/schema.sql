@@ -97,11 +97,16 @@ create table if not exists public.matches (
   location_compatibility int not null,
   time_compatibility int not null,
   verification_status text not null default 'not_started',
+  owner_handovered boolean not null default false,
+  finder_handovered boolean not null default false,
   ai_summary text,
   agent_trace jsonb default '[]'::jsonb,
   is_live_agent_match boolean not null default true,
   created_at timestamptz not null default now()
 );
+
+alter table public.matches add column if not exists owner_handovered boolean not null default false;
+alter table public.matches add column if not exists finder_handovered boolean not null default false;
 
 -- 4. Ownership Verifications
 create table if not exists public.verifications (
@@ -356,6 +361,12 @@ create policy "Authenticated users insert notifications"
   to authenticated
   with check (user_id = auth.uid() or public.is_admin());
 
+drop policy if exists "Users delete own notifications" on public.notifications;
+create policy "Users delete own notifications"
+  on public.notifications for delete
+  to authenticated
+  using (user_id = (select auth.uid()) or public.is_admin());
+
 -- Match Messages RLS (strictly limited to the lost/found reporters of that match or admins)
 drop policy if exists "Match participants and admins read messages" on public.match_messages;
 create policy "Match participants and admins read messages"
@@ -397,7 +408,7 @@ grant select, insert, update, delete on public.items to authenticated;
 grant select, insert, update, delete on public.matches to authenticated;
 grant select, insert, update, delete on public.verifications to authenticated;
 grant select, insert, update, delete on public.recoveries to authenticated;
-grant select, insert, update on public.notifications to authenticated;
+grant select, insert, update, delete on public.notifications to authenticated;
 grant select, insert on public.match_messages to authenticated;
 
 -- Enable live Postgres changes for match chat, notifications, and matches
@@ -469,7 +480,30 @@ create trigger on_match_message_created
   after insert on public.match_messages
   for each row execute procedure public.notify_on_match_message();
 
--- Automatically notify the counterparty on new matches and verification/return updates
+-- Auto-complete match return once both owner and finder confirm handover
+create or replace function public.handle_match_handover_sync()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.owner_handovered = true and new.finder_handovered = true then
+    new.verification_status := 'returned';
+  elsif new.verification_status = 'returned' then
+    new.owner_handovered := true;
+    new.finder_handovered := true;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists on_match_handover_before_update on public.matches;
+create trigger on_match_handover_before_update
+  before update on public.matches
+  for each row execute procedure public.handle_match_handover_sync();
+
+-- Automatically sync both items + notify counterparty on match verification and handover events
 create or replace function public.notify_on_match_event()
 returns trigger
 language plpgsql
@@ -479,15 +513,18 @@ as $$
 declare
   v_lost_reporter uuid;
   v_found_reporter uuid;
+  v_lost_name text;
+  v_found_name text;
   v_item_name text;
   v_actor uuid := auth.uid();
 begin
-  select li.reporter_id, fi.reporter_id, coalesce(li.name, fi.name, 'Matched Item')
-  into v_lost_reporter, v_found_reporter, v_item_name
-  from public.items li
-  full outer join public.items fi on fi.id = new.found_item_id
-  where li.id = new.lost_item_id or fi.id = new.found_item_id
-  limit 1;
+  select reporter_id, name into v_lost_reporter, v_lost_name
+  from public.items where id = new.lost_item_id;
+
+  select reporter_id, name into v_found_reporter, v_found_name
+  from public.items where id = new.found_item_id;
+
+  v_item_name := coalesce(v_lost_name, v_found_name, 'Matched Item');
 
   if tg_op = 'INSERT' then
     if v_lost_reporter is not null and (v_actor is null or v_lost_reporter <> v_actor) then
@@ -514,27 +551,89 @@ begin
         false
       );
     end if;
-  elsif tg_op = 'UPDATE' and old.verification_status is distinct from new.verification_status then
-    if new.verification_status = 'verified' and v_lost_reporter is not null then
+  elsif tg_op = 'UPDATE' then
+    if old.verification_status is distinct from new.verification_status and new.verification_status = 'verified' then
+      update public.items
+      set status = 'handover_approved'
+      where id in (new.lost_item_id, new.found_item_id)
+        and status <> 'returned';
+
+      if v_lost_reporter is not null then
+        insert into public.notifications (user_id, type, title, message, action_url, read)
+        values (
+          v_lost_reporter,
+          'ownership_confirmed',
+          'Owner Verified — Confirm Handover',
+          'Finder verified your ownership for "' || v_item_name || '". Mark Handovered once you receive the item.',
+          '/dashboard/matches',
+          false
+        );
+      end if;
+    end if;
+
+    if (old.owner_handovered is distinct from new.owner_handovered)
+       and new.owner_handovered = true
+       and new.verification_status <> 'returned'
+       and v_found_reporter is not null
+       and v_found_reporter is distinct from v_lost_reporter then
+      insert into public.notifications (user_id, type, title, message, action_url, read)
+      values (
+        v_found_reporter,
+        'recovery_update',
+        'Owner Confirmed Handover',
+        'Owner confirmed receiving "' || v_item_name || '". Confirm Handovered on your side to complete.',
+        '/dashboard/matches',
+        false
+      );
+    end if;
+
+    if (old.finder_handovered is distinct from new.finder_handovered)
+       and new.finder_handovered = true
+       and new.verification_status <> 'returned'
+       and v_lost_reporter is not null then
       insert into public.notifications (user_id, type, title, message, action_url, read)
       values (
         v_lost_reporter,
-        'ownership_confirmed',
-        'Owner Verified — Handover Approved',
-        'Finder verified your ownership for "' || v_item_name || '". Check Recovery Tracking for handover.',
-        '/dashboard/recovery',
+        'recovery_update',
+        'Finder Marked Handovered',
+        'Finder marked "' || v_item_name || '" as handovered. Please confirm on your side to complete.',
+        '/dashboard/matches',
         false
       );
-    elsif new.verification_status = 'returned' and v_lost_reporter is not null then
-      insert into public.notifications (user_id, type, title, message, action_url, read)
-      values (
-        v_lost_reporter,
-        'item_returned',
-        'Item Returned: ' || v_item_name,
-        'Handover has been confirmed and your recovery case is complete.',
-        '/dashboard/recovery',
-        false
-      );
+    end if;
+
+    if old.verification_status is distinct from new.verification_status and new.verification_status = 'returned' then
+      update public.items
+      set status = 'returned'
+      where id in (new.lost_item_id, new.found_item_id);
+
+      update public.recoveries
+      set current_stage = 5, updated_at = now()
+      where item_id in (new.lost_item_id, new.found_item_id);
+
+      if v_lost_reporter is not null then
+        insert into public.notifications (user_id, type, title, message, action_url, read)
+        values (
+          v_lost_reporter,
+          'item_returned',
+          'Handover Completed: ' || v_item_name,
+          'Both parties confirmed handover. The item is now archived in My Reports.',
+          '/dashboard/recovery',
+          false
+        );
+      end if;
+
+      if v_found_reporter is not null and v_found_reporter is distinct from v_lost_reporter then
+        insert into public.notifications (user_id, type, title, message, action_url, read)
+        values (
+          v_found_reporter,
+          'item_returned',
+          'Handover Completed: ' || v_item_name,
+          'Both parties confirmed handover. The item is now archived in My Reports.',
+          '/dashboard/recovery',
+          false
+        );
+      end if;
     end if;
   end if;
 

@@ -117,4 +117,40 @@ describe('Multi-Agent Investigation Workflow', () => {
     expect(ok.valid).toBe(true);
     expect(ok.value).toBe('Hi! Is this item still at the desk?');
   });
+
+  it('excludes returned items from new investigations and active potential matches', () => {
+    const newLost = {
+      id: 'rep-test-ret',
+      type: 'lost',
+      name: 'Dark Blue Travel Backpack',
+      category: 'Bags & Luggage',
+      description: 'Backpack near Midtown',
+      color: 'Dark Navy',
+      brand: 'Peak Design',
+      dateTime: '2026-12-07T19:00:00Z',
+      location: 'Midtown Transit Hub, New York',
+      coordinates: [40.7534, -73.9765],
+      reporterId: 'usr-999',
+      reporterName: 'Test User',
+    };
+
+    const returnedCatalog = INITIAL_ITEMS.map((item) =>
+      item.type === 'found' ? { ...item, status: 'returned' } : item
+    );
+    expect(runMultiAgentInvestigation(newLost, returnedCatalog)).toHaveLength(0);
+
+    const activeView = matchingService.enrichMatchesWithItems(
+      [
+        {
+          id: 'match-ret-1',
+          lostItemId: 'rep-test-ret',
+          foundItemId: INITIAL_ITEMS[1].id,
+          verificationStatus: 'returned',
+        },
+      ],
+      [newLost, ...INITIAL_ITEMS],
+      { includeDismissed: false, includeReturned: false }
+    );
+    expect(activeView).toHaveLength(0);
+  });
 });

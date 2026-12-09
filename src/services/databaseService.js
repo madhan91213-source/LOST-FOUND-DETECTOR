@@ -38,6 +38,8 @@ function mapDbMatch(row) {
     locationCompatibility: row.location_compatibility,
     timeCompatibility: row.time_compatibility,
     verificationStatus: row.verification_status,
+    ownerHandovered: Boolean(row.owner_handovered),
+    finderHandovered: Boolean(row.finder_handovered),
     aiSummary: row.ai_summary,
     agentTrace: row.agent_trace || [],
     isLiveAgentMatch: row.is_live_agent_match ?? true,
@@ -193,6 +195,37 @@ export const databaseService = {
     await supabase.from('matches').update({ verification_status: verificationStatus }).eq('id', matchId);
   },
 
+  async updateMatchFields(matchId, fields = {}) {
+    if (!isSupabaseConfigured || !supabase || !matchId) return null;
+    const payload = {};
+    if (fields.verificationStatus !== undefined) payload.verification_status = fields.verificationStatus;
+    if (fields.ownerHandovered !== undefined) payload.owner_handovered = fields.ownerHandovered;
+    if (fields.finderHandovered !== undefined) payload.finder_handovered = fields.finderHandovered;
+    if (Object.keys(payload).length === 0) return null;
+
+    const { data, error } = await supabase
+      .from('matches')
+      .update(payload)
+      .eq('id', matchId)
+      .select('*')
+      .single();
+
+    if (error) {
+      const msg = String(error.message || '').toLowerCase();
+      if ((msg.includes('owner_handovered') || msg.includes('finder_handovered')) && payload.verification_status) {
+        const retry = await supabase
+          .from('matches')
+          .update({ verification_status: payload.verification_status })
+          .eq('id', matchId)
+          .select('*')
+          .single();
+        return retry.data ? mapDbMatch(retry.data) : null;
+      }
+      return null;
+    }
+    return data ? mapDbMatch(data) : null;
+  },
+
   async fetchVerifications() {
     if (!isSupabaseConfigured || !supabase) return [];
     const { data, error } = await supabase
@@ -326,6 +359,16 @@ export const databaseService = {
   async markNotificationRead(notificationId) {
     if (!isSupabaseConfigured || !supabase) return;
     await supabase.from('notifications').update({ read: true }).eq('id', notificationId);
+  },
+
+  async markAllUserNotificationsRead(userId) {
+    if (!isSupabaseConfigured || !supabase || !userId) return;
+    await supabase.from('notifications').update({ read: true }).eq('user_id', userId);
+  },
+
+  async clearUserNotifications(userId) {
+    if (!isSupabaseConfigured || !supabase || !userId) return;
+    await supabase.from('notifications').delete().eq('user_id', userId);
   },
 
   async createItem(item) {
@@ -492,6 +535,30 @@ export const databaseService = {
               read: n.read,
               createdAt: n.created_at,
             });
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  },
+
+  subscribeToMatches(onChange) {
+    if (!isSupabaseConfigured || !supabase) return () => {};
+    const channel = supabase
+      .channel('user-matches-sync')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'matches',
+        },
+        (payload) => {
+          if (payload?.new) {
+            onChange?.(mapDbMatch(payload.new));
           }
         }
       )

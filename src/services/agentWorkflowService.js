@@ -168,7 +168,11 @@ export function runMultiAgentInvestigation(newItem, allItems, existingMatches = 
   );
 
   const candidates = allItems.filter(
-    (candidate) => candidate.id !== newItem.id && candidate.type === targetType
+    (candidate) =>
+      candidate.id !== newItem.id &&
+      candidate.type === targetType &&
+      candidate.status !== 'returned' &&
+      candidate.status !== 'closed'
   );
 
   const discoveredMatches = [];
@@ -269,12 +273,15 @@ export function runDetectiveAssistantQuery(promptText, items) {
       ? 'lost_inquiry'
       : 'general_search';
 
+  const activePool = items.filter(
+    (i) => i.status !== 'returned' && i.status !== 'closed'
+  );
   const searchPool =
     intent === 'lost_inquiry'
-      ? items.filter((i) => i.type === REPORT_TYPES.FOUND)
+      ? activePool.filter((i) => i.type === REPORT_TYPES.FOUND)
       : intent === 'found_report'
-      ? items.filter((i) => i.type === REPORT_TYPES.LOST)
-      : items;
+      ? activePool.filter((i) => i.type === REPORT_TYPES.LOST)
+      : activePool;
 
   const scored = searchPool
     .map((item) => {

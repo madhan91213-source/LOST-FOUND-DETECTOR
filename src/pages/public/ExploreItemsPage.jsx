@@ -42,8 +42,10 @@ export function ExploreItemsPage() {
   }, []);
 
   const filteredItems = useMemo(() => {
-    const publicItems = items.map(sanitizePublicItem);
-    return filterAndSortItems(publicItems, {
+    const activeItems = items
+      .filter((item) => item.status !== 'returned' && item.status !== 'closed')
+      .map(sanitizePublicItem);
+    return filterAndSortItems(activeItems, {
       ...filters,
       query: debouncedQuery,
     });

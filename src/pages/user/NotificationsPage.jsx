@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Bell, CheckCheck } from 'lucide-react';
+import { Bell, CheckCheck, Trash2 } from 'lucide-react';
 import { useAppData } from '../../context/AppDataContext';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { NotificationCard } from '../../components/dashboard/NotificationCard';
@@ -7,7 +7,12 @@ import { EmptyState } from '../../components/common/EmptyState';
 
 export function NotificationsPage() {
   useDocumentTitle('Notifications');
-  const { notifications, markNotificationRead, markAllNotificationsRead } = useAppData();
+  const {
+    notifications,
+    markNotificationRead,
+    markAllNotificationsRead,
+    clearAllNotifications,
+  } = useAppData();
   const [filter, setFilter] = useState('all');
 
   const filtered =
@@ -55,6 +60,17 @@ export function NotificationsPage() {
             >
               <CheckCheck className="h-4 w-4" aria-hidden="true" />
               Mark All Read
+            </button>
+          )}
+
+          {notifications.length > 0 && (
+            <button
+              type="button"
+              onClick={clearAllNotifications}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+            >
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+              Clear All
             </button>
           )}
         </div>

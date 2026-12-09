@@ -82,7 +82,12 @@ export function LandingPage() {
 
   const recentlyFound = isAuthenticated
     ? items
-        .filter((item) => item.type === 'found')
+        .filter(
+          (item) =>
+            item.type === 'found' &&
+            item.status !== 'returned' &&
+            item.status !== 'closed'
+        )
         .slice(0, 3)
         .map(sanitizePublicItem)
     : [];

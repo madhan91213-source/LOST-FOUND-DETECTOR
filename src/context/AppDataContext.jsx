@@ -244,10 +244,47 @@ export function AppDataProvider({ children }) {
       }
     );
 
+    const unsubMatches = databaseService.subscribeToMatches((incomingMatch) => {
+      setMatches((prev) => {
+        const exists = prev.some((m) => m.id === incomingMatch.id);
+        return exists
+          ? prev.map((m) => (m.id === incomingMatch.id ? incomingMatch : m))
+          : [incomingMatch, ...prev];
+      });
+
+      setItems((prevItems) =>
+        prevItems.map((item) => {
+          if (
+            item.id !== incomingMatch.lostItemId &&
+            item.id !== incomingMatch.foundItemId
+          ) {
+            return item;
+          }
+          if (incomingMatch.verificationStatus === 'returned') {
+            return { ...item, status: REPORT_STATUSES.RETURNED };
+          }
+          if (
+            incomingMatch.verificationStatus === 'verified' &&
+            item.status !== REPORT_STATUSES.RETURNED
+          ) {
+            return { ...item, status: REPORT_STATUSES.HANDOVER_APPROVED };
+          }
+          if (
+            incomingMatch.verificationStatus === 'dismissed' &&
+            item.status === REPORT_STATUSES.MATCH_FOUND
+          ) {
+            return { ...item, status: REPORT_STATUSES.OPEN };
+          }
+          return item;
+        })
+      );
+    });
+
     return () => {
       active = false;
       unsubNotifications?.();
       unsubMessages?.();
+      unsubMatches?.();
     };
   }, [user?.id, isAdmin]);
 
@@ -703,7 +740,19 @@ export function AppDataProvider({ children }) {
 
   const markAllNotificationsRead = useCallback(() => {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
-  }, []);
+    const uid = user?.id;
+    if (databaseService.isConnected && uid) {
+      databaseService.markAllUserNotificationsRead(uid).catch(() => {});
+    }
+  }, [user]);
+
+  const clearAllNotifications = useCallback(() => {
+    setNotifications([]);
+    const uid = user?.id;
+    if (databaseService.isConnected && uid) {
+      databaseService.clearUserNotifications(uid).catch(() => {});
+    }
+  }, [user]);
 
   const toggleUserStatus = useCallback(
     (userId) => {
@@ -912,68 +961,107 @@ export function AppDataProvider({ children }) {
     [items, isAdmin, user?.id, user?.fullName, addNotification]
   );
 
-  const completeMatchReturn = useCallback(
-    async (match) => {
-      if (!match) return;
+  const confirmMatchHandover = useCallback(
+    async (match, roleOverride) => {
+      if (!match) return { completed: false };
       const now = new Date().toISOString();
+      const foundItem = match.foundItem || items.find((i) => i.id === match.foundItemId);
+      const lostItem = match.lostItem || items.find((i) => i.id === match.lostItemId);
+
+      const isFinder = roleOverride
+        ? roleOverride === 'finder'
+        : Boolean(foundItem?.reporterId && foundItem.reporterId === user?.id);
+
+      const nextOwnerHandovered = isFinder ? Boolean(match.ownerHandovered) : true;
+      const nextFinderHandovered = isFinder ? true : Boolean(match.finderHandovered);
+      const bothCompleted = nextOwnerHandovered && nextFinderHandovered;
+      const nextStatus = bothCompleted ? 'returned' : 'verified';
 
       setMatches((prev) =>
         prev.map((m) =>
-          m.id === match.id ? { ...m, verificationStatus: 'returned' } : m
+          m.id === match.id
+            ? {
+                ...m,
+                verificationStatus: nextStatus,
+                ownerHandovered: nextOwnerHandovered,
+                finderHandovered: nextFinderHandovered,
+              }
+            : m
         )
       );
+
       if (databaseService.isConnected) {
-        databaseService.updateMatchStatus(match.id, 'returned').catch(() => {});
+        databaseService
+          .updateMatchFields(match.id, {
+            verificationStatus: nextStatus,
+            ownerHandovered: nextOwnerHandovered,
+            finderHandovered: nextFinderHandovered,
+          })
+          .catch(() => {});
       }
 
-      [match.lostItemId, match.foundItemId].filter(Boolean).forEach((itemId) => {
-        const target = items.find((i) => i.id === itemId);
-        if (target) {
-          setItems((prev) =>
-            prev.map((i) =>
-              i.id === itemId ? { ...i, status: REPORT_STATUSES.RETURNED } : i
+      if (bothCompleted) {
+        [match.lostItemId, match.foundItemId].filter(Boolean).forEach((itemId) => {
+          const target = items.find((i) => i.id === itemId);
+          if (target) {
+            setItems((prev) =>
+              prev.map((i) =>
+                i.id === itemId ? { ...i, status: REPORT_STATUSES.RETURNED } : i
+              )
+            );
+            if (databaseService.isConnected && (isAdmin || target.reporterId === user?.id)) {
+              databaseService
+                .updateItemStatus(itemId, REPORT_STATUSES.RETURNED)
+                .catch(() => {});
+            }
+          }
+        });
+
+        const matchingRec = recoveries.find(
+          (r) => r.itemId === match.lostItemId || r.itemId === match.foundItemId
+        );
+        if (matchingRec) {
+          const nextStageDates = { ...matchingRec.stageDates, returned: now };
+          setRecoveries((prev) =>
+            prev.map((rec) =>
+              rec.id === matchingRec.id
+                ? { ...rec, currentStage: 5, updatedAt: now, stageDates: nextStageDates }
+                : rec
             )
           );
-          if (databaseService.isConnected && (isAdmin || target.reporterId === user?.id)) {
+          if (databaseService.isConnected) {
             databaseService
-              .updateItemStatus(itemId, REPORT_STATUSES.RETURNED)
+              .updateRecovery(matchingRec.id, {
+                currentStage: 5,
+                stageDates: nextStageDates,
+                updatedAt: now,
+              })
               .catch(() => {});
           }
         }
-      });
 
-      const matchingRec = recoveries.find(
-        (r) => r.itemId === match.lostItemId || r.itemId === match.foundItemId
-      );
-      if (matchingRec) {
-        const nextStageDates = { ...matchingRec.stageDates, returned: now };
-        setRecoveries((prev) =>
-          prev.map((rec) =>
-            rec.id === matchingRec.id
-              ? { ...rec, currentStage: 5, updatedAt: now, stageDates: nextStageDates }
-              : rec
-          )
-        );
-        if (databaseService.isConnected) {
-          databaseService
-            .updateRecovery(matchingRec.id, {
-              currentStage: 5,
-              stageDates: nextStageDates,
-              updatedAt: now,
-            })
-            .catch(() => {});
-        }
+        addNotification({
+          type: 'item_returned',
+          title: `Handover Completed: ${lostItem?.name || foundItem?.name || 'Recovered Item'}`,
+          message:
+            'Both parties confirmed handover. Moved to Previous / Returned reports in My Reports.',
+          actionUrl: '/dashboard/my-reports',
+        });
+      } else {
+        addNotification({
+          type: 'recovery_update',
+          title: 'Handover Confirmation Recorded',
+          message: `You confirmed handover for "${lostItem?.name || foundItem?.name || 'Matched item'}". Waiting for the other party to confirm.`,
+          actionUrl: '/dashboard/matches',
+        });
       }
 
-      addNotification({
-        type: 'item_returned',
-        title: `Item Returned: ${match.lostItem?.name || match.foundItem?.name || 'Recovered Item'}`,
-        message: 'Handover confirmed and recovery completed successfully.',
-        actionUrl: '/dashboard/recovery',
-      });
+      return { completed: bothCompleted };
     },
     [items, recoveries, isAdmin, user?.id, addNotification]
   );
+
+  const completeMatchReturn = confirmMatchHandover;
 
   const value = useMemo(
     () => {
@@ -998,11 +1086,13 @@ export function AppDataProvider({ children }) {
         startVerificationForMatch,
         rescanMatches,
         approveMatchHandover,
+        confirmMatchHandover,
         completeMatchReturn,
         reviewVerification,
         advanceRecoveryStage,
         markNotificationRead,
         markAllNotificationsRead,
+        clearAllNotifications,
         toggleUserStatus,
         addNotification,
         resetDemoData,
@@ -1028,11 +1118,13 @@ export function AppDataProvider({ children }) {
       startVerificationForMatch,
       rescanMatches,
       approveMatchHandover,
+      confirmMatchHandover,
       completeMatchReturn,
       reviewVerification,
       advanceRecoveryStage,
       markNotificationRead,
       markAllNotificationsRead,
+      clearAllNotifications,
       toggleUserStatus,
       addNotification,
       resetDemoData,

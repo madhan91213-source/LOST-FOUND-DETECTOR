@@ -22,7 +22,7 @@ export function PotentialMatchesPage() {
     reviewMatch,
     rescanMatches,
     approveMatchHandover,
-    completeMatchReturn,
+    confirmMatchHandover,
   } = useAppData();
 
   const [searchParams, setSearchParams] = useSearchParams();
@@ -37,6 +37,7 @@ export function PotentialMatchesPage() {
     () =>
       matchingService.enrichMatchesWithItems(matches, items, {
         includeDismissed: false,
+        includeReturned: false,
       }),
     [matches, items]
   );
@@ -83,9 +84,17 @@ export function PotentialMatchesPage() {
     setStatusBanner('Claimant verified! Match moved to Handover Approval in Recovery Tracking.');
   };
 
-  const handleCompleteReturn = async (match) => {
-    await completeMatchReturn(match);
-    setStatusBanner('Item marked as Returned! Recovery timeline completed.');
+  const handleConfirmHandover = async (match, role) => {
+    const result = await confirmMatchHandover(match, role);
+    if (result?.completed) {
+      setStatusBanner(
+        'Handover confirmed by both parties! Item removed from Explore listings and saved under Previous / Returned in My Reports.'
+      );
+    } else {
+      setStatusBanner(
+        'Your Handovered confirmation is saved. Waiting for the other party to confirm to complete recovery.'
+      );
+    }
   };
 
   const handleRescan = async () => {
@@ -198,7 +207,7 @@ export function PotentialMatchesPage() {
               messageCount={messageCountByMatch.get(match.id) || 0}
               onConfirmAndChat={handleConfirmAndChat}
               onApproveHandover={handleApproveHandover}
-              onCompleteReturn={handleCompleteReturn}
+              onConfirmHandover={handleConfirmHandover}
               onDismiss={handleDismiss}
             />
           ))}
@@ -211,7 +220,7 @@ export function PotentialMatchesPage() {
         match={activeChatMatch}
         onDismissMatch={handleDismiss}
         onApproveHandover={handleApproveHandover}
-        onCompleteReturn={handleCompleteReturn}
+        onConfirmHandover={handleConfirmHandover}
       />
     </div>
   );

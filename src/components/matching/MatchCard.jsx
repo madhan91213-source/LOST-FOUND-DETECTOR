@@ -38,7 +38,7 @@ export function MatchCard({
   messageCount = 0,
   onConfirmAndChat,
   onApproveHandover,
-  onCompleteReturn,
+  onConfirmHandover,
   onDismiss,
   showAdminActions = false,
   onApproveMatch,
@@ -47,8 +47,11 @@ export function MatchCard({
   const [confirmingRemove, setConfirmingRemove] = useState(false);
 
   const isFinder = Boolean(foundItem.reporterId && foundItem.reporterId === currentUserId);
+  const isLostOwner = Boolean(lostItem.reporterId && lostItem.reporterId === currentUserId);
   const isVerifiedHandover = match.verificationStatus === 'verified';
   const isReturned = match.verificationStatus === 'returned';
+  const ownerDone = Boolean(match.ownerHandovered);
+  const finderDone = Boolean(match.finderHandovered);
 
   const chatButtonLabel = isFinder
     ? messageCount > 0
@@ -251,25 +254,63 @@ export function MatchCard({
                 </div>
               )}
 
-            {isFinder && onCompleteReturn && isVerifiedHandover && (
-              <button
-                type="button"
-                onClick={() => onCompleteReturn(match)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0E9F6E] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0B875D]"
-              >
-                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                Confirm Item Returned
-              </button>
-            )}
+            {isVerifiedHandover && onConfirmHandover && (
+              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#A7E8CE] bg-[#DDF7EC]/45 px-3 py-2">
+                <div className="flex items-center gap-2 text-[11px] font-semibold text-[#14243A]">
+                  <span>Handover Status:</span>
+                  <span className={finderDone ? 'text-[#0E9F6E]' : 'text-[#64748B]'}>
+                    Finder {finderDone ? '✓' : 'Pending'}
+                  </span>
+                  <span aria-hidden="true">&middot;</span>
+                  <span className={ownerDone ? 'text-[#0E9F6E]' : 'text-[#64748B]'}>
+                    Owner {ownerDone ? '✓' : 'Pending'}
+                  </span>
+                </div>
 
-            {!isFinder && isVerifiedHandover && (
-              <Link
-                to="/dashboard/recovery"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0E9F6E] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0B875D]"
-              >
-                Handover Approved — Track Recovery
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
+                {isFinder && (
+                  finderDone ? (
+                    <span className="inline-flex items-center gap-1 rounded-lg border border-[#A7E8CE] bg-white px-2.5 py-1 text-xs font-semibold text-[#0B6E4F]">
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                      Finder Handovered
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onConfirmHandover(match, 'finder')}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#0E9F6E] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#0B875D]"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      {isLostOwner ? 'Mark Handovered (Finder)' : 'Mark Handovered'}
+                    </button>
+                  )
+                )}
+
+                {(!isFinder || isLostOwner) && (
+                  ownerDone ? (
+                    <span className="inline-flex items-center gap-1 rounded-lg border border-[#A7E8CE] bg-white px-2.5 py-1 text-xs font-semibold text-[#0B6E4F]">
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                      Owner Handovered
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onConfirmHandover(match, 'owner')}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#0E9F6E] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#0B875D]"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      {isFinder ? 'Mark Handovered (Owner)' : 'Mark Handovered'}
+                    </button>
+                  )
+                )}
+
+                <Link
+                  to="/dashboard/recovery"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#14243A] hover:text-[#0E9F6E]"
+                >
+                  Track
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+              </div>
             )}
 
             {isReturned && (
